@@ -32,6 +32,9 @@ func (l *Library) NewEngine(opts EngineOptions) (*Engine, error) {
 	if err := l.CheckBackend(opts.Backend); err != nil {
 		return nil, err
 	}
+	if opts.NGramsInRAM && l.raw.ds4EngineIsQwen435B == nil {
+		return nil, errors.New("ds4: NGramsInRAM requires libds4 with Qwen4-35B support")
+	}
 	var release func()
 	if guard := currentEngineOpenGuard(); guard != nil {
 		var err error
@@ -81,6 +84,7 @@ func (l *Library) NewEngine(opts EngineOptions) (*Engine, error) {
 		SSDStreamingFullLayers:       opts.SSDStreamingFullLayers,
 		SSDStreamingFullLayersSet:    opts.SSDStreamingFullLayersSet,
 		CUDATensorParallel:           opts.CUDATensorParallel,
+		NGramsInRAM:                  opts.NGramsInRAM,
 		SimulateUsedMemoryBytes:      opts.SimulateUsedMemoryBytes,
 		WarmWeights:                  opts.WarmWeights,
 		Quality:                      opts.Quality,
@@ -112,6 +116,16 @@ func (l *Library) NewEngine(opts EngineOptions) (*Engine, error) {
 			ReplayCheck:     opts.Distributed.ReplayCheck,
 			Debug:           opts.Distributed.Debug,
 		},
+	}
+	// Upstream introduced ds4_engine_is_qwen4_35b and ngrams_in_ram
+	// together. v0.10 reads the four following flags one byte earlier;
+	// alignment keeps placement_ctx_hint and all later offsets identical.
+	if l.raw.ds4EngineIsQwen435B == nil {
+		copts.NGramsInRAM = opts.SSDStreaming
+		copts.SSDStreaming = opts.SSDStreamingCold
+		copts.SSDStreamingCold = opts.SSDStreamingFullLayersSet
+		copts.SSDStreamingFullLayersSet = opts.InspectOnly
+		copts.InspectOnly = false
 	}
 	var out uintptr
 	code := l.raw.ds4EngineOpen(&out, &copts)
@@ -805,7 +819,25 @@ func (e *Engine) IsGLM53() bool {
 	return e.lib.raw.ds4EngineIsGLM53(e.ptr)
 }
 
-// IsQwen4 reports whether the loaded model is Qwen3.8 Flash Next
+// IsQwen435B reports whether the loaded model is Qwen4-35B-A3B.
+func (e *Engine) IsQwen435B() bool {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	return e != nil && e.ptr != 0 && e.lib.raw.ds4EngineIsQwen435B != nil && e.lib.raw.ds4EngineIsQwen435B(e.ptr)
+}
+
+// ApplyQwen4SamplingDefaults returns the model defaults for unset sampling
+// options. Libraries without this helper preserve the caller's options.
+func (e *Engine) ApplyQwen4SamplingDefaults(mode ThinkMode, opts SamplingOptions) SamplingOptions {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	if e != nil && e.ptr != 0 && e.lib.raw.ds4ApplyQwen4SamplingDefaults != nil {
+		e.lib.raw.ds4ApplyQwen4SamplingDefaults(e.ptr, mode, &opts)
+	}
+	return opts
+}
+
+// IsQwen4 reports whether the loaded model belongs to the Qwen4 family
 // (ds4_engine_is_qwen4); false on libraries that predate it.
 func (e *Engine) IsQwen4() bool {
 	libCallMu.Lock()

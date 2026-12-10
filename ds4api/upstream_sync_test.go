@@ -358,3 +358,44 @@ func TestRewindSyncedReplaysQwenWithValidTokenPrefix(t *testing.T) {
 		t.Fatalf("position = %d, want 3", got)
 	}
 }
+
+func TestEngineOptionsAcrossNGramLayouts(t *testing.T) {
+	for _, tc := range []struct {
+		opts             EngineOptions
+		newByte, oldByte int
+	}{
+		{EngineOptions{NGramsInRAM: true}, 121, -1},
+		{EngineOptions{SSDStreaming: true}, 122, 121},
+		{EngineOptions{SSDStreamingCold: true}, 123, 122},
+		{EngineOptions{SSDStreamingFullLayersSet: true}, 124, 123},
+		{EngineOptions{InspectOnly: true}, 125, 124},
+	} {
+		for _, legacy := range []bool{false, true} {
+			lib, _ := NewMockLibraryWithControls()
+			want := tc.newByte
+			if legacy {
+				lib.raw.ds4EngineIsQwen435B = nil
+				want = tc.oldByte
+			}
+			eng, err := lib.NewEngine(tc.opts)
+			if want == -1 {
+				if err == nil {
+					eng.Close()
+					t.Fatal("legacy library accepted NGramsInRAM")
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			opt := lastMockEngineOptions()
+			eng.Close()
+			flags := [...]bool{opt.NGramsInRAM, opt.SSDStreaming, opt.SSDStreamingCold, opt.SSDStreamingFullLayersSet, opt.InspectOnly}
+			for i, set := range flags {
+				if set != (121+i == want) {
+					t.Fatalf("legacy=%v: flags at bytes 121–125 = %v, want only byte %d set", legacy, flags, want)
+				}
+			}
+		}
+	}
+}

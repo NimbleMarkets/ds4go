@@ -1090,3 +1090,23 @@ func (s *Session) EvalSpeculative(firstToken, maxTokens, eosToken int, opts Spec
 	}
 	return out, nil
 }
+
+// BeginSampling resets output-token tracking for a new completion on libraries
+// that support presence penalties.
+func (s *Session) BeginSampling(presencePenalty float32) {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	if s != nil && s.ptr != 0 && s.lib.raw.ds4SessionBeginSampling != nil {
+		s.lib.raw.ds4SessionBeginSampling(s.ptr, presencePenalty)
+	}
+}
+
+// NoteOutput records an emitted token for presence penalties on libraries
+// that support output-token tracking.
+func (s *Session) NoteOutput(token int) {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	if s != nil && s.ptr != 0 && s.lib.raw.ds4SessionNoteOutput != nil {
+		s.lib.raw.ds4SessionNoteOutput(s.ptr, int32(token))
+	}
+}

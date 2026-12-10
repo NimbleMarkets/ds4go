@@ -79,10 +79,11 @@ func TestEngineOptionsLayoutMatchesC(t *testing.T) {
 		{"dspark_exact_sampling", unsafe.Offsetof(o.DsparkExactSampling), 118},
 		{"dspark_confidence_threshold_set", unsafe.Offsetof(o.DsparkConfidenceThresholdSet), 119},
 		{"cuda_tensor_parallel", unsafe.Offsetof(o.CUDATensorParallel), 120},
-		{"ssd_streaming", unsafe.Offsetof(o.SSDStreaming), 121},
-		{"ssd_streaming_cold", unsafe.Offsetof(o.SSDStreamingCold), 122},
-		{"ssd_streaming_full_layers_set", unsafe.Offsetof(o.SSDStreamingFullLayersSet), 123},
-		{"inspect_only", unsafe.Offsetof(o.InspectOnly), 124},
+		{"ngrams_in_ram", unsafe.Offsetof(o.NGramsInRAM), 121},
+		{"ssd_streaming", unsafe.Offsetof(o.SSDStreaming), 122},
+		{"ssd_streaming_cold", unsafe.Offsetof(o.SSDStreamingCold), 123},
+		{"ssd_streaming_full_layers_set", unsafe.Offsetof(o.SSDStreamingFullLayersSet), 124},
+		{"inspect_only", unsafe.Offsetof(o.InspectOnly), 125},
 		{"placement_ctx_hint", unsafe.Offsetof(o.PlacementCtxHint), 128},
 		{"placement_session_count_hint", unsafe.Offsetof(o.PlacementSessionCountHint), 132},
 		{"share_session_prefill_workspace", unsafe.Offsetof(o.ShareSessionPrefillWorkspace), 136},
@@ -165,5 +166,21 @@ func TestDecodeItemLayout(t *testing.T) {
 	checkOffsets(t, "ds4_decode_item", unsafe.Sizeof(item), 16, []fieldOffset{
 		{"session", unsafe.Offsetof(item.Session), 0},
 		{"token", unsafe.Offsetof(item.Token), 8},
+	})
+}
+
+func TestSamplingOptionsLayoutMatchesC(t *testing.T) {
+	var o SamplingOptions
+	checkOffsets(t, "ds4_sampling_options", unsafe.Sizeof(o), 28, []fieldOffset{
+		{"temperature", unsafe.Offsetof(o.Temperature), 0},
+		{"top_p", unsafe.Offsetof(o.TopP), 4},
+		{"min_p", unsafe.Offsetof(o.MinP), 8},
+		{"presence_penalty", unsafe.Offsetof(o.PresencePenalty), 12},
+		{"top_k", unsafe.Offsetof(o.TopK), 16},
+		{"temperature_set", unsafe.Offsetof(o.TemperatureSet), 20},
+		{"top_p_set", unsafe.Offsetof(o.TopPSet), 21},
+		{"min_p_set", unsafe.Offsetof(o.MinPSet), 22},
+		{"presence_penalty_set", unsafe.Offsetof(o.PresencePenaltySet), 23},
+		{"top_k_set", unsafe.Offsetof(o.TopKSet), 24},
 	})
 }

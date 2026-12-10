@@ -506,6 +506,7 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	// thinking-control markers); tests opt into GLM behaviour via MockControls.
 	r.ds4EngineIsGLMDSA = func(e uintptr) bool { return ctl.isGLM() }
 	r.ds4EngineIsDeepseek41 = func(e uintptr) bool { return ctl.isDeepSeek41() }
+	r.ds4EngineIsQwen435B = func(uintptr) bool { return false }
 	r.ds4EngineIsQwen4 = func(e uintptr) bool { return ctl.isQwen4() }
 	r.ds4EngineIsGLM53 = func(e uintptr) bool { return ctl.isGLM53() }
 	// Upstream DS4_QWEN4_REASONING_XHIGH / _LOW; medium sets no instruction.

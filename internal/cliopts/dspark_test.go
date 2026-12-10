@@ -56,10 +56,10 @@ func TestDsparkFlagsMapToEngineOptions(t *testing.T) {
 // both flag sets.
 func TestHardwareFlagsMapToEngineOptions(t *testing.T) {
 	type want struct {
-		power           int
-		mtp, timing, tp bool
-		fullLayers      uint32
-		fullLayersSet   bool
+		power                   int
+		mtp, timing, tp, ngrams bool
+		fullLayers              uint32
+		fullLayersSet           bool
 	}
 	cases := []struct {
 		args []string
@@ -68,6 +68,7 @@ func TestHardwareFlagsMapToEngineOptions(t *testing.T) {
 		{args: nil, want: want{}},
 		{args: []string{"--power", "60"}, want: want{power: 60}},
 		{args: []string{"--mtp-timing"}, want: want{mtp: true, timing: true}},
+		{args: []string{"--ngrams-in-ram"}, want: want{ngrams: true}},
 		{args: []string{"--cuda-tensor-parallel"}, want: want{tp: true}},
 		{args: []string{"--ssd-streaming-full-layers", "3"}, want: want{fullLayers: 3, fullLayersSet: true}},
 		// Zero is an explicit "disable", distinct from unset.
@@ -76,9 +77,9 @@ func TestHardwareFlagsMapToEngineOptions(t *testing.T) {
 	check := func(label string, args []string, got ds4.EngineOptions, w want) {
 		t.Helper()
 		if got.PowerPercent != w.power || got.GLMMTP != w.mtp || got.GLMMTPTiming != w.timing ||
-			got.CUDATensorParallel != w.tp || got.SSDStreamingFullLayers != w.fullLayers || got.SSDStreamingFullLayersSet != w.fullLayersSet {
-			t.Errorf("%s %v: power=%d mtp=%v timing=%v tp=%v full=%d set=%v, want %+v",
-				label, args, got.PowerPercent, got.GLMMTP, got.GLMMTPTiming, got.CUDATensorParallel,
+			got.NGramsInRAM != w.ngrams || got.CUDATensorParallel != w.tp || got.SSDStreamingFullLayers != w.fullLayers || got.SSDStreamingFullLayersSet != w.fullLayersSet {
+			t.Errorf("%s %v: power=%d mtp=%v timing=%v tp=%v ngrams=%v full=%d set=%v, want %+v",
+				label, args, got.PowerPercent, got.GLMMTP, got.GLMMTPTiming, got.CUDATensorParallel, got.NGramsInRAM,
 				got.SSDStreamingFullLayers, got.SSDStreamingFullLayersSet, w)
 		}
 	}

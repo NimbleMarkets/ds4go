@@ -51,6 +51,7 @@ type EngineFlags struct {
 	Power                      int
 	MTPTiming                  bool
 	CUDATensorParallel         bool
+	NGramsInRAM                bool
 }
 
 // engineFlagHelp carries the help strings that differ between ds4_cli.c and
@@ -94,6 +95,7 @@ func registerEngineFlags(fs *pflag.FlagSet, c *EngineFlags, help engineFlagHelp)
 	fs.IntVar(&c.SSDStreamingFullLayers, "ssd-streaming-full-layers", -1, "GLM Metal streaming: keep the first N routed layers fully resident (default: auto from the expert budget; 0 disables)")
 	fs.IntVar(&c.Power, "power", 0, "GPU duty-cycle target, 1..100 (default 100)")
 	fs.BoolVar(&c.MTPTiming, "mtp-timing", false, "enable embedded MTP and print acceptance/timing counters")
+	fs.BoolVar(&c.NGramsInRAM, "ngrams-in-ram", false, "preload the original Qwen BF16 n-gram table into host memory")
 	fs.BoolVar(&c.CUDATensorParallel, "cuda-tensor-parallel", false, "enable the paired DeepSeek tensor/expert path on an even multi-GPU CUDA placement")
 	fs.StringVar(&c.SimulateUsedMemory, "simulate-used-memory", "", "simulate a specific amount of used GPU memory (e.g. 64GB)")
 	fs.Uint32Var(&c.PrefillChunk, "prefill-chunk", 0, "prefill chunk size")
@@ -178,6 +180,7 @@ func (c *EngineFlags) engineOptions() (ds4.EngineOptions, error) {
 		SSDStreamingFullLayers:     uint32(max(c.SSDStreamingFullLayers, 0)),
 		SSDStreamingFullLayersSet:  c.SSDStreamingFullLayers >= 0,
 		CUDATensorParallel:         c.CUDATensorParallel,
+		NGramsInRAM:                c.NGramsInRAM,
 		PowerPercent:               c.Power,
 		GLMMTP:                     c.MTPTiming,
 		GLMMTPTiming:               c.MTPTiming,

@@ -258,6 +258,8 @@ type EngineOptions struct {
 	// CUDATensorParallel enables the paired DeepSeek tensor/expert path on an
 	// even multi-GPU CUDA placement (upstream --cuda-tensor-parallel).
 	CUDATensorParallel bool
+	// NGramsInRAM preloads the original Qwen BF16 n-gram table into host memory.
+	NGramsInRAM bool
 	// SimulateUsedMemoryBytes simulates a specific amount of used GPU memory in bytes.
 	SimulateUsedMemoryBytes uint64
 	// WarmWeights asks ds4 to warm model weights after load.
@@ -368,3 +370,11 @@ const (
 	// SteeringScopeOff disables dynamic steering.
 	SteeringScopeOff SteeringScope = 2
 )
+
+// SamplingOptions mirrors ds4_sampling_options. The Set flags distinguish
+// explicit values (including zero) from model defaults.
+type SamplingOptions struct {
+	Temperature, TopP, MinP, PresencePenalty                      float32
+	TopK                                                          int32
+	TemperatureSet, TopPSet, MinPSet, PresencePenaltySet, TopKSet bool
+}

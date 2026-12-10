@@ -291,11 +291,17 @@ func (l *Library) register() (err error) {
 		mustRegister(&r.ds4EngineIsQwen4, "ds4_engine_is_qwen4")
 		mustRegister(&r.ds4Qwen4ReasoningEffortText, "ds4_qwen4_reasoning_effort_text")
 	}
+	if _, err := purego.Dlsym(l.handle, "ds4_engine_is_qwen4_35b"); err == nil {
+		mustRegister(&r.ds4EngineIsQwen435B, "ds4_engine_is_qwen4_35b")
+	}
 	// Small entry points added across later upstream syncs; each optional.
 	for _, opt := range []struct {
 		name string
 		fn   any
 	}{
+		{"ds4_apply_qwen4_sampling_defaults", &r.ds4ApplyQwen4SamplingDefaults},
+		{"ds4_session_begin_sampling", &r.ds4SessionBeginSampling},
+		{"ds4_session_note_output", &r.ds4SessionNoteOutput},
 		{"ds4_engine_is_glm53", &r.ds4EngineIsGLM53},
 		{"ds4_dump_chat_tokenization", &r.ds4DumpChatTokenization},
 		{"ds4_session_argmax_ignoring_eos", &r.ds4SessionArgmaxIgnoringEOS},

@@ -83,6 +83,7 @@ type cEngineOptions struct {
 	DsparkExactSampling          bool
 	DsparkConfidenceThresholdSet bool
 	CUDATensorParallel           bool
+	NGramsInRAM                  bool
 	SSDStreaming                 bool
 	SSDStreamingCold             bool
 	SSDStreamingFullLayersSet    bool
@@ -198,6 +199,10 @@ type rawSymbols struct {
 	ds4EngineIsDeepseek41                      func(e uintptr) bool
 	ds4Deepseek41ReasoningEffortText           func(mode ThinkMode) string
 	ds4ChatAppendThinkPrefix                   func(e uintptr, tokens *cTokens, mode ThinkMode)
+	ds4EngineIsQwen435B                        func(e uintptr) bool
+	ds4ApplyQwen4SamplingDefaults              func(e uintptr, mode ThinkMode, opts *SamplingOptions)
+	ds4SessionBeginSampling                    func(s uintptr, presencePenalty float32)
+	ds4SessionNoteOutput                       func(s uintptr, token int32)
 	ds4EngineIsQwen4                           func(e uintptr) bool
 	ds4EngineIsGLM53                           func(e uintptr) bool
 	ds4DumpChatTokenization                    func(modelPath string, system string, prompt string, mode ThinkMode, ctxSize int32, fp uintptr) int32
