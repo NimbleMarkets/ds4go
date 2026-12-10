@@ -55,7 +55,7 @@ type ModelInfo struct {
 	// It does not imply that the encoder is installed.
 	Vision bool
 	// Encoder is the matching vision encoder's catalog alias, or empty.
-	// Find that alias in ListModels to inspect its Path and Installed state.
+	// A vision checkpoint with an empty Encoder includes the encoder in its GGUF.
 	Encoder string
 	// DSpark is a checkpoint-specific DSpark companion alias, or empty when
 	// there is no override. Empty does not imply DSpark support; use ApplyMTPDefaults
@@ -65,9 +65,9 @@ type ModelInfo struct {
 	GLM bool
 	// DeepSeek41 identifies the DeepSeek V4.1 family.
 	DeepSeek41 bool
-	// Qwen identifies the Qwen3.8 Flash Next family (checkpoint or encoder):
+	// Qwen identifies the Qwen model family (checkpoint or encoder):
 	// ChatML history, reasoning effort as a system-turn instruction, built-in
-	// speculation, and a tool-call dialect the dsml package does not yet speak.
+	// speculation, and Qwen XML tool calls.
 	Qwen bool
 }
 

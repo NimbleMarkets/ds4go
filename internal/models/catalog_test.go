@@ -446,6 +446,8 @@ func TestCuratedFamilies(t *testing.T) {
 		"v41-q2-1017":            "deepseek-v4.1-flash",
 		"v41-q4":                 "deepseek-v4.1-flash",
 		"v41-mxfp4-1017":         "deepseek-v4.1-flash",
+		"qwen4-35b-q4k":          "qwen4-35b-a3b",
+		"qwen4-35b-bf16":         "qwen4-35b-a3b",
 		"qwen38-q2":              "qwen3.8-flash-next",
 		"qwen38-q4k":             "qwen3.8-flash-next",
 	}
@@ -479,7 +481,7 @@ func TestCuratedFamilies(t *testing.T) {
 // antirez's repo, with the encoder from ggml-org's. Sizes are GiB from
 // x-linked-size and hashes from x-linked-etag on the resolve URL. MTP is
 // built in (--mtp), so no DSpark or external MTP model is pinned.
-func TestCuratedQwen38Models(t *testing.T) {
+func TestCuratedQwenModels(t *testing.T) {
 	want := map[string]struct {
 		file, repo, encoder string
 		sizeGB              float64
@@ -487,16 +489,18 @@ func TestCuratedQwen38Models(t *testing.T) {
 		qwen, vision        bool
 		optional            bool
 	}{
-		"qwen38-q2":     {"Qwen3.8-Flash-Next-Q2.gguf", qwen38Repo, "qwen38-vision", 137.1, "b1b93fa69aca5f187b0fb813aca8f3ec1beb5cf8cf0bd38cf041b93e0b6ccac9", true, true, false},
-		"qwen38-q4k":    {"Qwen3.8-Flash-Next-Q4.gguf", qwen38Repo, "qwen38-vision", 165.1, "680944460a8cbe93ba8b6d7b6107213ffb7e22320bd913000e563ca0a0f25a8a", true, true, false},
-		"qwen38-vision": {"mmproj-Qwen3.8-Flash-Next-Q8_0.gguf", qwen38MMProjRepo, "", 0.6, "b2e9b5e4a44c107f8867e67dbf09b607fd99ae33c1a97a60a6720aeb252a9dad", true, false, true},
+		"qwen4-35b-q4k":  {"Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf", "antirez/qwen4-35b-a3b-gguf", "", 61.7, "9f4ec1d7a5d00d838ff14ba914076367dd5fa9e58bcb502d0b958de1673ba956", true, true, false},
+		"qwen4-35b-bf16": {"Qwen4-35B-A3B-BF16.gguf", "antirez/qwen4-35b-a3b-gguf", "", 105.91, "deff0ff86733e9eb9e30b289eb2a499733318d1aed88dd5a696f495584d7ded6", true, true, false},
+		"qwen38-q2":      {"Qwen3.8-Flash-Next-Q2.gguf", qwen38Repo, "qwen38-vision", 137.1, "b1b93fa69aca5f187b0fb813aca8f3ec1beb5cf8cf0bd38cf041b93e0b6ccac9", true, true, false},
+		"qwen38-q4k":     {"Qwen3.8-Flash-Next-Q4.gguf", qwen38Repo, "qwen38-vision", 165.1, "680944460a8cbe93ba8b6d7b6107213ffb7e22320bd913000e563ca0a0f25a8a", true, true, false},
+		"qwen38-vision":  {"mmproj-Qwen3.8-Flash-Next-Q8_0.gguf", qwen38MMProjRepo, "", 0.6, "b2e9b5e4a44c107f8867e67dbf09b607fd99ae33c1a97a60a6720aeb252a9dad", true, false, true},
 	}
 	found := map[string]bool{}
 	for _, m := range Curated() {
 		w, ok := want[m.Alias]
 		if !ok {
 			if m.Qwen {
-				t.Errorf("%s is marked Qwen but is not a Qwen3.8 entry", m.Alias)
+				t.Errorf("%s is marked Qwen but is missing from the Qwen expectations", m.Alias)
 			}
 			continue
 		}

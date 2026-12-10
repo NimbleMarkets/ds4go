@@ -211,6 +211,18 @@ func (m *Manager) Download(ctx context.Context, alias, token string, force bool)
 		return m.downloadSplit(ctx, model, token, force)
 	}
 	if st, err := os.Stat(out); err == nil && st.Size() > 0 {
+		if u := qwenVisionUpgrades[alias]; u.remaining(st.Size()) > 0 {
+			lock, err := TryLock(out + ".lock")
+			if err != nil {
+				return Model{}, err
+			}
+			defer lock.Close()
+			if err := m.appendVision(ctx, out, modelDownloadURL(model), token, model.SHA256, u, force); err != nil {
+				return Model{}, err
+			}
+			fmt.Fprintf(m.Out, "Verified and upgraded embedded vision: %s\n", out)
+			return m.recordDownload(model, model.SHA256)
+		}
 		if model.SHA256 != "" {
 			if meta, err := m.remoteMetadata(ctx, modelDownloadURL(model), token); err == nil {
 				if err := ensureRemoteHashMatchesPinned(meta.SHA256, model.SHA256, model.FileName); err != nil {
@@ -257,7 +269,10 @@ func (m *Manager) Download(ctx context.Context, alias, token string, force bool)
 		return Model{}, err
 	}
 	model.SHA256 = sha
+	return m.recordDownload(model, sha)
+}
 
+func (m *Manager) recordDownload(model Model, sha string) (Model, error) {
 	stateLock, err := m.lockState()
 	if err != nil {
 		return Model{}, err
@@ -422,7 +437,11 @@ func (m *Manager) DownloadDryRun(ctx context.Context, alias, token string) (Mode
 	}
 	switch {
 	case m.installed(model):
-		fmt.Fprintln(m.Out, "  Local state: already installed (download would be skipped)")
+		if st, err := os.Stat(out); err == nil && qwenVisionUpgrades[alias].remaining(st.Size()) > 0 {
+			fmt.Fprintf(m.Out, "  Local state: verify existing weights and fetch %s of embedded vision data\n", formatBytes(qwenVisionUpgrades[alias].remaining(st.Size())))
+		} else {
+			fmt.Fprintln(m.Out, "  Local state: already installed (download would be skipped)")
+		}
 	default:
 		if partial, n := m.partial(model); partial {
 			fmt.Fprintf(m.Out, "  Local state: partial file present, %s downloaded (would resume)\n", formatBytes(n))

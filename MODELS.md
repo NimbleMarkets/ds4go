@@ -1,6 +1,6 @@
 # Models
 
-`ds4` targets the DeepSeek V4 Flash GGUF layout. It is not a generic GGUF runner.
+`ds4` supports GGUF checkpoints from the DeepSeek V4, GLM DSA and Qwen families in its catalog.
 
 ## Model Browser
 
@@ -37,6 +37,8 @@ Curated aliases:
 | `pro-q2-imatrix` | >=512 GB RAM | 430 GB | DeepSeek V4 Pro q2 imatrix quant |
 | `pro-q4-layers00-30` | Distributed, 2 hosts | 426 GB | Pro Q4 split: coordinator half (`--layers 0:30`) |
 | `pro-q4-layers31-output` | Distributed, 2 hosts | 412 GB | Pro Q4 split: worker half (`--layers 31:output`) |
+| `qwen4-35b-q4k` | 23.56 GiB of resident weights plus context buffers | 61.70 GiB | Q4_K routed experts, embedded vision and MTP |
+| `qwen4-35b-bf16` | 67.76 GiB of resident weights plus context buffers | 105.91 GiB | BF16 weights, embedded vision and MTP |
 | `mtp` | Optional | 3.6 GB | Speculative decoding companion model |
 
 The `pro-q4-layers*` halves form a single DeepSeek V4 Pro Q4 model split across two

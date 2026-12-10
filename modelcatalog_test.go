@@ -69,7 +69,11 @@ func TestPublicModelCatalogFreshInstall(t *testing.T) {
 		if m.Distributed && m.IsChatModel() {
 			t.Errorf("distributed piece offered for standalone chat: %q", m.Alias)
 		}
-		if m.Vision && entries[m.Encoder].Alias == "" {
+		if m.Family == "qwen4-35b-a3b" {
+			if !m.Vision || m.Encoder != "" || !m.Qwen {
+				t.Errorf("embedded encoder metadata: %+v", m)
+			}
+		} else if m.Vision && entries[m.Encoder].Alias == "" {
 			t.Errorf("missing encoder entry for %q", m.Alias)
 		}
 	}

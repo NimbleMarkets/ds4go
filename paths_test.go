@@ -360,3 +360,27 @@ func TestDefaultDirFallbackWithoutHome(t *testing.T) {
 		t.Fatalf("resolveDefaultDir() = (%q, %v), want (DS4_DIR, true)", dir, ok)
 	}
 }
+
+func TestQwen35ActiveModelUsesEmbeddedCompanions(t *testing.T) {
+	t.Setenv("DS4_DIR", t.TempDir())
+	m := models.NewManager()
+	if err := os.MkdirAll(m.ModelsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, alias := range []string{"qwen4-35b-q4k", "qwen4-35b-bf16"} {
+		entry, _ := models.Lookup(alias)
+		if err := os.WriteFile(filepath.Join(m.ModelsDir, entry.FileName), []byte(alias), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Set(alias); err != nil {
+			t.Fatal(err)
+		}
+		opts := EngineOptions{ModelPath: DefaultModelPath(), MTPPath: "external"}
+		ApplyVisionDefaults(&opts)
+		ApplyMTPDefaults(&opts)
+		selected, ok := models.ModelForPath(opts.ModelPath)
+		if !ok || selected.Alias != alias || opts.VisionPath != "" || opts.MTPPath != "" {
+			t.Fatalf("selected %q: vision=%q mtp=%q", selected.Alias, opts.VisionPath, opts.MTPPath)
+		}
+	}
+}

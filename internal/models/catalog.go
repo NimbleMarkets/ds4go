@@ -37,7 +37,8 @@ type Model struct {
 	GLM bool `json:"glm,omitempty"`
 	// Vision marks a checkpoint that accepts images once its encoder is
 	// loaded. Encoder is the catalog alias of that encoder GGUF; ds4go pairs
-	// it automatically when installed (ds4.ApplyVisionDefaults).
+	// it automatically when installed (ds4.ApplyVisionDefaults). A vision
+	// checkpoint with an empty Encoder includes the encoder in its GGUF.
 	Vision  bool   `json:"vision,omitempty"`
 	Encoder string `json:"encoder,omitempty"`
 	// DSpark is the catalog alias of the DSpark support model this checkpoint
@@ -48,7 +49,7 @@ type Model struct {
 	// GGUF with no published download; the V4 Flash drafter is rejected);
 	// thinking as an effort level (--think-level).
 	DeepSeek41 bool `json:"deepseek41,omitempty"`
-	// Qwen marks a Qwen3.8 Flash Next file (checkpoint or its encoder): a
+	// Qwen marks a Qwen-family file (checkpoint or its encoder): a
 	// ChatML template with the reasoning effort in the system turn, an XML
 	// <tool_call> dialect, built-in MTP enabled with --mtp-timing (no external
 	// support model), and an on-disk n-gram table that stays on the SSD.
@@ -426,6 +427,31 @@ var curated = []Model{
 		Notes:          "vision encoder for GLM 5.3 Flash; loaded with --vision",
 	},
 	{
+		Alias:          "qwen4-35b-q4k",
+		Family:         "qwen4-35b-a3b",
+		FileName:       "Qwen4-35B-A3B-Q4_K-Routed-BF16.gguf",
+		Repo:           "antirez/qwen4-35b-a3b-gguf",
+		SizeGB:         61.7,
+		SHA256:         "9f4ec1d7a5d00d838ff14ba914076367dd5fa9e58bcb502d0b958de1673ba956",
+		RecommendedRAM: "23.56 GiB of weights plus context and runtime buffers; Metal, CUDA and ROCm",
+		Qwen:           true,
+		Vision:         true,
+		Imatrix:        true,
+		Notes:          "Embedded vision encoder and MTP; the 38.15 GiB n-gram table stays on disk unless --ngrams-in-ram is set",
+	},
+	{
+		Alias:          "qwen4-35b-bf16",
+		Family:         "qwen4-35b-a3b",
+		FileName:       "Qwen4-35B-A3B-BF16.gguf",
+		Repo:           "antirez/qwen4-35b-a3b-gguf",
+		SizeGB:         105.91,
+		SHA256:         "deff0ff86733e9eb9e30b289eb2a499733318d1aed88dd5a696f495584d7ded6",
+		RecommendedRAM: "67.76 GiB of weights plus context and runtime buffers; Metal, CUDA and ROCm",
+		Qwen:           true,
+		Vision:         true,
+		Notes:          "Embedded vision encoder and MTP; the 38.15 GiB n-gram table stays on disk unless --ngrams-in-ram is set",
+	},
+	{
 		Alias:          "qwen38-q2",
 		Family:         "qwen3.8-flash-next",
 		FileName:       "Qwen3.8-Flash-Next-Q2.gguf",
@@ -589,4 +615,23 @@ func ModelForPath(path string) (Model, bool) {
 		}
 	}
 	return Model{}, false
+}
+
+// Upstream's original Qwen4 files are exact prefixes of the same-named
+// vision releases. Pin both identities before extending a working model.
+type qwenUpgrade struct {
+	prefixSize, finalSize int64
+	prefixSHA             string
+}
+
+var qwenVisionUpgrades = map[string]qwenUpgrade{
+	"qwen4-35b-q4k":  {65350746112, 66253568128, "53075caab1fd45822600dddcfe3ffcf9ba4de7b10ebcafacf9b69a1e47bb64b3"},
+	"qwen4-35b-bf16": {112813490176, 113716312192, "7a56f6d18788f3a02e300ad8ab256e0f3823c139ce8b9acffb407cfdef0fcac7"},
+}
+
+func (u qwenUpgrade) remaining(size int64) int64 {
+	if size < u.prefixSize || size >= u.finalSize {
+		return 0
+	}
+	return u.finalSize - size
 }
