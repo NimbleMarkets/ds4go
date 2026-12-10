@@ -20,6 +20,7 @@ func TestRequestSampling(t *testing.T) {
 	}{
 		{`{}`, false}, {`{"temperature":0,"top_p":0,"min_p":0,"top_k":0,"seed":0,"ignore_eos":true}`, false},
 		{`{"temperature":-1}`, true}, {`{"top_k":-1}`, true}, {`{"top_k":2147483648}`, true}, {`{"top_p":1.1}`, true}, {`{"min_p":-0.1}`, true},
+		{`{"presence_penalty":-2.1}`, true}, {`{"presence_penalty":2.1}`, true}, {`{"presence_penalty":0}`, false},
 		{`{"ignore_eos":true}`, true}, {`{"ignore_eos":true,"temperature":1}`, true}, {`{"stop":3}`, true}, {`{"stop":[""]}`, true}, {`{"stop":["END","STOP"]}`, false},
 	} {
 		var req chatRequest

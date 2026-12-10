@@ -286,6 +286,7 @@ func (l ToolLoop) complete(prompt *Prompt, opts GenerateOptions, onEvent func(ds
 	if remaining <= 0 {
 		remaining = 128
 	}
+	sampleToolSyntax := l.Engine.IsQwen435B()
 	started := false
 	gen := func(ctx context.Context, emit func(string), wantGreedy func() bool) error {
 		if remaining <= 0 {
@@ -295,7 +296,7 @@ func (l ToolLoop) complete(prompt *Prompt, opts GenerateOptions, onEvent func(ds
 		generate.Context = ctx
 		generate.MaxTokens = remaining
 		generate.SampleControl = func() bool {
-			dsmlGreedy := wantGreedy()
+			dsmlGreedy := !sampleToolSyntax && wantGreedy()
 			callerGreedy := opts.SampleControl != nil && opts.SampleControl()
 			return dsmlGreedy || callerGreedy
 		}

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/NimbleMarkets/ds4go"
+	"github.com/NimbleMarkets/ds4go/ds4api"
 )
 
 func requestSampling(req chatRequest) (ds4.GenerateOptions, []string, error) {
@@ -28,6 +29,17 @@ func requestSampling(req chatRequest) (ds4.GenerateOptions, []string, error) {
 	}
 	if opts.Temperature < 0 || opts.TopK < 0 || int64(opts.TopK) > 1<<31-1 || opts.TopP < 0 || opts.TopP > 1 || opts.MinP < 0 || opts.MinP > 1 {
 		return opts, nil, errors.New("temperature and top_k must be nonnegative; top_p and min_p must be in [0,1]")
+	}
+	if req.PresencePenalty != nil {
+		opts.PresencePenalty = *req.PresencePenalty
+		if !(opts.PresencePenalty >= -2 && opts.PresencePenalty <= 2) {
+			return opts, nil, errors.New("presence_penalty must be in [-2,2]")
+		}
+	}
+	opts.ModelSampling = &ds4api.SamplingOptions{
+		Temperature: opts.Temperature, TemperatureSet: req.Temperature != nil, TopP: opts.TopP, TopPSet: req.TopP != nil,
+		MinP: opts.MinP, MinPSet: req.MinP != nil, TopK: int32(opts.TopK), TopKSet: req.TopK != nil,
+		PresencePenalty: opts.PresencePenalty, PresencePenaltySet: req.PresencePenalty != nil,
 	}
 	if req.IgnoreEOS && (req.Temperature == nil || *req.Temperature != 0) {
 		return opts, nil, errors.New("ignore_eos requires an explicit temperature of 0")

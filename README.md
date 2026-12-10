@@ -13,7 +13,8 @@
 large mixture-of-experts models, including
 [*DeepSeek V4 Flash*](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash),
 [*GLM 5.3 Flash*](https://huggingface.co/antirez/glm-5.3-flash-gguf),
-[*GLM 5.2*](https://huggingface.co/antirez/glm-5.2-gguf), and
+[*GLM 5.2*](https://huggingface.co/antirez/glm-5.2-gguf),
+[*Qwen4-35B-A3B*](https://huggingface.co/antirez/qwen4-35b-a3b-gguf), and
 [*Qwen3.8 Flash Next*](https://huggingface.co/antirez/qwen3.8-flash-next-gguf).
 These models target machines with substantial GPU-accessible memory.
 
@@ -141,7 +142,7 @@ an entry in your application does not change ds4go's global default.
 ### Vision
 
 DeepSeek Flash Vision-Exp, GLM 5.3 Flash, DeepSeek V4.1 Flash, and Qwen3.8
-Flash Next accept images in conversations.
+Flash Next accept images in conversations. Qwen4-35B-A3B includes its vision encoder in both catalog GGUFs.
 Download a vision model together with its encoder, then attach an image to a
 prompt:
 
@@ -182,6 +183,18 @@ merged into a single file with 16 KiB tensor alignment. Downloads and merging
 can resume; source shards are retained. Allow about **935 GiB** for shards plus
 the merged model. `ds4go model download v41-mxfp4-1017 --dry-run` shows the
 sources and disk budget before downloading.
+
+Qwen4-35B-A3B runs on Metal, CUDA, and ROCm with libds4 v0.11. Download
+`qwen4-35b-q4k` (61.70 GiB) or `qwen4-35b-bf16` (105.91 GiB). Both include
+vision and MTP. The 38.15 GiB BF16 n-gram table stays on disk by default.
+Use `--ngrams-in-ram` to preload it. For an older text-only file, repeat the
+download on a private, unlinked copy to fetch just the missing encoder bytes.
+
+`ds4go serve -m qwen4-35b-q4k` advertises `qwen4-35b-a3b`, its `-chat`
+alias for direct answers, and its `-reasoner` alias. Thinking mode defaults
+to temperature 1, top-p 0.95 and presence penalty 0. Direct answers use
+0.7, 0.8 and 1.5 respectively. Both use top-k 20 and min-p 0. Explicit
+sampling options override each default, including zero.
 
 Qwen3.8 Flash Next (`qwen38-q2`, `qwen38-q4k`, encoder `qwen38-vision`) runs
 on Metal and CUDA. Each GGUF holds the main weights, the built-in MTP, and a
@@ -542,7 +555,7 @@ preserved when the client sends it back in conversation history.
 
 The model metadata schema follows upstream, with `owned_by: "ds4go"` and
 `supported_parameters` restricted to this server's implemented request fields.
-Sampling controls include `temperature`, `top_k`, `top_p`, `min_p`, and `seed`.
+Sampling controls include `temperature`, `top_k`, `top_p`, `min_p`, and `seed`. libds4 v0.11 also supports `presence_penalty`.
 An explicit zero is preserved, including seed zero; omitted seeds are randomized.
 `stop` strings are withheld across token boundaries. `ignore_eos` requires an
 explicit `temperature: 0`. Tool choice supports `auto` and `none`; unsupported

@@ -86,7 +86,8 @@ to avoid binary planting.
 - Vision: image embeddings are libds4-owned C memory. `ChatAppendMultimodalMessage`
   moves them into spans; a `Prompt` owns its spans and may be freed once synced
   (libds4 keeps only fingerprints). Only user and tool messages carry images;
-  image-bearing tool results render under the user role.
+  image-bearing tool results render under the user role except for Qwen4-35B,
+  which uses its native tool role for text and image observations.
 - Under DSML, an image-bearing tool observation renders under the user role with
   its text wrapped in `<tool_result>` markers. That wrapping is deliberate and
   differs from upstream ds4, which passes such observations bare under the user

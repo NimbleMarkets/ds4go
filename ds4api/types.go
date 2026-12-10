@@ -273,6 +273,8 @@ type EngineOptions struct {
 	// InspectOnly opens the model for inspection without preparing the engine
 	// for generation. Maps to ds4_engine_options.inspect_only.
 	InspectOnly bool
+	// FirstTokenTest prepares the engine for the upstream first-token diagnostic.
+	FirstTokenTest bool
 	// LoadSlice asks ds4 to load only a subset of the model's layers.
 	LoadSlice bool
 	// LoadLayerStart is the starting layer index to load (inclusive).

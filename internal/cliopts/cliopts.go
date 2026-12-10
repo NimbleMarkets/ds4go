@@ -19,11 +19,13 @@ import (
 	"time"
 
 	"github.com/NimbleMarkets/ds4go"
+	"github.com/NimbleMarkets/ds4go/ds4api"
 	"github.com/spf13/pflag"
 )
 
 // CLIConfig holds the `ds4` CLI option surface (ds4_cli.c).
 type CLIConfig struct {
+	flags *pflag.FlagSet
 	// EngineFlags is the engine and runtime option surface shared with
 	// ds4-server.
 	EngineFlags
@@ -39,18 +41,20 @@ type CLIConfig struct {
 	IMatrixMinExpertSamples int
 
 	// Prompt and generation.
-	Prompt     string
-	PromptFile string
-	System     string
-	Tokens     int
-	Temp       float32
-	TopP       float32
-	MinP       float32
-	Seed       uint64
-	Think      bool
-	ThinkMax   bool
-	ThinkLevel ThinkLevelFlag // --think-level (V4.1 reasoning effort); unset unless given
-	NoThink    bool
+	Prompt          string
+	PromptFile      string
+	System          string
+	Tokens          int
+	Temp            float32
+	TopK            int32
+	PresencePenalty float32
+	TopP            float32
+	MinP            float32
+	Seed            uint64
+	Think           bool
+	ThinkMax        bool
+	ThinkLevel      ThinkLevelFlag // --think-level (V4.1 reasoning effort); unset unless given
+	NoThink         bool
 
 	// Diagnostics.
 	Inspect              bool
@@ -71,7 +75,7 @@ type CLIConfig struct {
 // RegisterCLI registers the full `ds4` CLI flag set on fs and returns the
 // config that fs.Parse will populate.
 func RegisterCLI(fs *pflag.FlagSet) *CLIConfig {
-	c := &CLIConfig{}
+	c := &CLIConfig{flags: fs}
 
 	// Model and runtime.
 	registerEngineFlags(fs, &c.EngineFlags, engineFlagHelp{
@@ -91,6 +95,8 @@ func RegisterCLI(fs *pflag.FlagSet) *CLIConfig {
 	fs.StringVar(&c.System, "system", "You are a helpful assistant", "system prompt; empty string disables the default")
 	fs.IntVarP(&c.Tokens, "tokens", "n", 50000, "maximum tokens to generate")
 	fs.Float32Var(&c.Temp, "temp", ds4.DefaultTemperature, "sampling temperature; 0 is greedy/deterministic")
+	fs.Int32Var(&c.TopK, "top-k", 0, "limit sampling to the best K tokens")
+	fs.Float32Var(&c.PresencePenalty, "presence-penalty", 0, "penalty for tokens already emitted in the current reply (-2..2)")
 	fs.Float32Var(&c.TopP, "top-p", ds4.DefaultTopP, "nucleus sampling probability")
 	fs.Float32Var(&c.MinP, "min-p", ds4.DefaultMinP, "keep tokens scoring at least F times the top token")
 	fs.Uint64Var(&c.Seed, "seed", 0, "sampling seed for reproducible non-greedy runs (0 = time-based)")
@@ -121,6 +127,14 @@ func RegisterCLI(fs *pflag.FlagSet) *CLIConfig {
 	return c
 }
 
+// SystemPrompt resolves the model-specific default after loading the engine.
+func (c *CLIConfig) SystemPrompt(engine *ds4.Engine) string {
+	if c.flags != nil && !c.flags.Changed("system") && engine.IsQwen435B() {
+		return ""
+	}
+	return c.System
+}
+
 // ThinkMode resolves the thinking mode from --think/--think-max/--nothink.
 func (c *CLIConfig) ThinkMode() ds4.ThinkMode {
 	switch {
@@ -138,12 +152,16 @@ func (c *CLIConfig) ThinkMode() ds4.ThinkMode {
 // EngineOptions builds ds4.EngineOptions from the parsed flags. Invalid flag
 // values return an error; the command boundary decides how to report it.
 func (c *CLIConfig) EngineOptions() (ds4.EngineOptions, error) {
+	if c.TopK < 0 || !(c.PresencePenalty >= -2 && c.PresencePenalty <= 2) {
+		return ds4.EngineOptions{}, errors.New("--top-k must be nonnegative and --presence-penalty must be in [-2,2]")
+	}
 	opts, err := c.EngineFlags.engineOptions()
 	if err != nil {
 		return ds4.EngineOptions{}, err
 	}
 	opts.ExpertProfilePath = c.ExpertProfile
 	opts.InspectOnly = c.Inspect
+	opts.FirstTokenTest = c.FirstTokenTest
 	return opts, nil
 }
 
@@ -191,7 +209,14 @@ func (c *CLIConfig) ImageParts(prompt string) []ds4.ContentPart {
 
 // GenerateOptions builds ds4.GenerateOptions from the parsed sampling flags.
 func (c *CLIConfig) GenerateOptions() ds4.GenerateOptions {
+	changed := func(name string) bool { return c.flags != nil && c.flags.Changed(name) }
 	return ds4.GenerateOptions{
+		ModelSampling: &ds4api.SamplingOptions{
+			Temperature: c.Temp, TopP: c.TopP, MinP: c.MinP, TopK: c.TopK, PresencePenalty: c.PresencePenalty,
+			TemperatureSet: changed("temp"), TopPSet: changed("top-p"), MinPSet: changed("min-p"),
+			TopKSet: changed("top-k"), PresencePenaltySet: changed("presence-penalty"),
+		},
+		TopK: int(c.TopK), PresencePenalty: c.PresencePenalty,
 		MaxTokens:   c.Tokens,
 		Temperature: c.Temp,
 		TopP:        c.TopP,

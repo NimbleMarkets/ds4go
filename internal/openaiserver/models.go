@@ -40,6 +40,8 @@ func modelIDs(engine *ds4api.Engine) []string {
 	switch {
 	case engine.IsDeepSeek41():
 		return []string{"deepseek-v4.1-flash"}
+	case engine.IsQwen435B():
+		return modelVariants("qwen4-35b-a3b")
 	case engine.IsQwen4():
 		return modelVariants("qwen3.8-flash-next")
 	case engine.IsGLM53():
@@ -60,14 +62,18 @@ func knownModelAlias(id string) bool {
 		return true
 	}
 	for _, family := range []struct{ base, namespace string }{
-		{"qwen3.8-flash-next", "qwen/"}, {"glm-5.2", "zai/"}, {"glm-5.3-flash", "zai/"},
+		{"qwen4-35b-a3b", "qwen/"}, {"qwen3.8-flash-next", "qwen/"}, {"glm-5.2", "zai/"}, {"glm-5.3-flash", "zai/"},
 	} {
 		for _, suffix := range []string{"", "-chat", "-reasoner"} {
 			if id == family.base+suffix || id == family.namespace+family.base+suffix {
 				return true
 			}
 		}
-		if id == family.base+"-no-think" || id == family.base+"-nothink" {
+		bareID := id
+		if family.base == "qwen4-35b-a3b" {
+			bareID = strings.TrimPrefix(id, "qwen/")
+		}
+		if bareID == family.base+"-no-think" || bareID == family.base+"-nothink" {
 			return true
 		}
 	}
@@ -91,6 +97,9 @@ func registerModelRoutes(mux *http.ServeMux, engine *ds4api.Engine, ctx, tokens 
 		Architecture:        modelArchitecture{InputModalities: input, OutputModalities: []string{"text"}},
 		TopProvider:         modelProvider{ContextLength: ctx, MaxCompletionTokens: min(ctx, tokens)},
 		SupportedParameters: []string{"tools", "tool_choice", "max_tokens", "max_completion_tokens", "temperature", "top_p", "top_k", "min_p", "ignore_eos", "stop", "seed", "stream", "reasoning_effort", "chat_template_kwargs"},
+	}
+	if engine.SupportsPresencePenalty() {
+		template.SupportedParameters = append(template.SupportedParameters, "presence_penalty")
 	}
 	list := modelList{Object: "list"}
 	for _, id := range modelIDs(engine) {

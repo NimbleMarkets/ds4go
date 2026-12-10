@@ -47,7 +47,7 @@ func encodePrompt(engine *ds4.Engine, cfg *cliopts.CLIConfig, promptText string)
 	}
 	think := cfg.ThinkMode()
 	if cfg.PrefixFile == "" {
-		return engine.EncodeChatPrompt(cfg.System, promptText, think)
+		return engine.EncodeChatPrompt(cfg.SystemPrompt(engine), promptText, think)
 	}
 	turns, err := ds4.LoadPromptPrefix(cfg.PrefixFile)
 	if err != nil {
@@ -61,10 +61,10 @@ func encodePrompt(engine *ds4.Engine, cfg *cliopts.CLIConfig, promptText string)
 		func() error { return engine.ChatBegin(tokens) },
 		func() error { return engine.ChatAppendThinkPrefix(tokens, think) },
 		func() error {
-			if cfg.System == "" {
+			if cfg.SystemPrompt(engine) == "" {
 				return nil
 			}
-			return engine.ChatAppendMessage(tokens, "system", cfg.System)
+			return engine.ChatAppendMessage(tokens, "system", cfg.SystemPrompt(engine))
 		},
 		func() error { return ds4.AppendPromptPrefix(engine, tokens, turns) },
 		func() error { return engine.ChatAppendMessage(tokens, "user", promptText) },

@@ -33,16 +33,17 @@ const (
 )
 
 type chatRequest struct {
-	RawPrompt     *string         `json:"-"`
-	Temperature   *float32        `json:"temperature,omitempty"`
-	TopK          *int            `json:"top_k,omitempty"`
-	TopP          *float32        `json:"top_p,omitempty"`
-	MinP          *float32        `json:"min_p,omitempty"`
-	Seed          *uint64         `json:"seed,omitempty"`
-	Stop          json.RawMessage `json:"stop,omitempty"`
-	IgnoreEOS     bool            `json:"ignore_eos,omitempty"`
-	Stream        bool            `json:"stream,omitempty"`
-	StreamOptions struct {
+	PresencePenalty *float32        `json:"presence_penalty,omitempty"`
+	RawPrompt       *string         `json:"-"`
+	Temperature     *float32        `json:"temperature,omitempty"`
+	TopK            *int            `json:"top_k,omitempty"`
+	TopP            *float32        `json:"top_p,omitempty"`
+	MinP            *float32        `json:"min_p,omitempty"`
+	Seed            *uint64         `json:"seed,omitempty"`
+	Stop            json.RawMessage `json:"stop,omitempty"`
+	IgnoreEOS       bool            `json:"ignore_eos,omitempty"`
+	Stream          bool            `json:"stream,omitempty"`
+	StreamOptions   struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options,omitempty"`
 	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
@@ -66,9 +67,13 @@ type chatRequest struct {
 // map through parseReasoningEffort, enable_thinking false forces ThinkNone,
 // and absent or null keeps the server default.
 func thinkModeForRequest(req chatRequest) (ds4.ThinkMode, error) {
+	return modelThinkMode(req, false)
+}
+
+func modelThinkMode(req chatRequest, qwen35 bool) (ds4.ThinkMode, error) {
 	effort := serverThinkMode
 	if raw := strings.TrimSpace(string(req.ReasoningEffort)); raw != "" && raw != "null" {
-		mode, err := parseReasoningEffort(req.ReasoningEffort)
+		mode, err := parseReasoningEffort(req.ReasoningEffort, qwen35)
 		if err != nil {
 			return 0, err
 		}
@@ -86,7 +91,7 @@ func thinkModeForRequest(req chatRequest) (ds4.ThinkMode, error) {
 			}
 		}
 		if v, ok := kwargs["reasoning_effort"]; ok && strings.TrimSpace(string(v)) != "null" {
-			mode, err := parseReasoningEffort(v)
+			mode, err := parseReasoningEffort(v, qwen35)
 			if err != nil {
 				return 0, err
 			}
@@ -101,7 +106,7 @@ func thinkModeForRequest(req chatRequest) (ds4.ThinkMode, error) {
 
 // parseReasoningEffort maps one reasoning_effort value as ds4-server's
 // parse_reasoning_effort_name does.
-func parseReasoningEffort(raw json.RawMessage) (ds4.ThinkMode, error) {
+func parseReasoningEffort(raw json.RawMessage, qwen35 bool) (ds4.ThinkMode, error) {
 	var name string
 	if err := json.Unmarshal(raw, &name); err != nil {
 		return 0, fmt.Errorf("reasoning_effort must be a string: %w", err)
@@ -109,7 +114,12 @@ func parseReasoningEffort(raw json.RawMessage) (ds4.ThinkMode, error) {
 	switch name {
 	case "max":
 		return ds4.ThinkMax, nil
-	case "xhigh", "high":
+	case "xhigh":
+		if qwen35 {
+			return ds4.ThinkMax, nil
+		}
+		fallthrough
+	case "high":
 		return ds4.ThinkHigh, nil
 	case "medium":
 		return ds4.ThinkMedium, nil
@@ -151,8 +161,24 @@ type clientError struct{ error }
 func (e clientError) Unwrap() error { return e.error }
 
 type chatTool struct {
-	Type     string           `json:"type"`
-	Function chatToolFunction `json:"function"`
+	rawFunction json.RawMessage
+	Type        string           `json:"type"`
+	Function    chatToolFunction `json:"function"`
+}
+
+func (t *chatTool) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		Type     string          `json:"type"`
+		Function json.RawMessage `json:"function"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*t = chatTool{Type: wire.Type, rawFunction: wire.Function}
+	if len(wire.Function) == 0 {
+		return nil
+	}
+	return json.Unmarshal(wire.Function, &t.Function)
 }
 
 type chatToolFunction struct {
@@ -285,7 +311,7 @@ func buildPrompt(engine *ds4.Engine, images *ds4.ImageEncoder, req chatRequest, 
 	if err != nil {
 		return nil, clientError{err}
 	}
-	system, history, err := convertMessages(req.Messages)
+	system, history, err := convertModelMessages(req.Messages, engine.IsQwen435B())
 	if err != nil {
 		return nil, clientError{err}
 	}
@@ -362,12 +388,17 @@ func convertTools(tools []chatTool) ([]dsml.Tool, error) {
 			Name:        tool.Function.Name,
 			Description: tool.Function.Description,
 			Parameters:  tool.Function.Parameters,
+			RawFunction: tool.rawFunction,
 		})
 	}
 	return out, nil
 }
 
 func convertMessages(messages []chatInputMessage) (string, []ds4.ChatMessage, error) {
+	return convertModelMessages(messages, false)
+}
+
+func convertModelMessages(messages []chatInputMessage, preserveSystem bool) (string, []ds4.ChatMessage, error) {
 	var systemParts []string
 	history := make([]ds4.ChatMessage, 0, len(messages))
 	seenCallIDs := map[string]bool{}
@@ -389,7 +420,14 @@ func convertMessages(messages []chatInputMessage) (string, []ds4.ChatMessage, er
 			return "", nil, fmt.Errorf("request has more than %d images", ds4.MaxHTTPImages)
 		}
 		switch msg.Role {
-		case "system":
+		case "system", "developer":
+			if preserveSystem {
+				history = append(history, ds4.ChatMessage{Role: "system", Content: text})
+				continue
+			}
+			if msg.Role == "developer" {
+				continue
+			}
 			if text != "" {
 				systemParts = append(systemParts, text)
 			}

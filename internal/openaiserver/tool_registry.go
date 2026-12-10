@@ -2,6 +2,7 @@ package openaiserver
 
 import (
 	"errors"
+
 	"github.com/NimbleMarkets/ds4go"
 	"github.com/NimbleMarkets/ds4go/dsml"
 )
@@ -20,6 +21,10 @@ func requestRegistry(req chatRequest, replay *dsml.ReplayStore) (*ds4.ToolRegist
 	return registry, nil
 }
 func buildRegistryPrompt(engine *ds4.Engine, images *ds4.ImageEncoder, req chatRequest, think ds4.ThinkMode, registry *ds4.ToolRegistry) (*ds4.Prompt, error) {
+	if engine.IsQwen435B() {
+		// The native protocol includes the client’s original schema fields in wire order.
+		return buildPrompt(engine, images, req, think)
+	}
 	system, history, err := convertMessages(req.Messages)
 	if err != nil {
 		return nil, clientError{err}

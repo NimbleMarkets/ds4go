@@ -93,22 +93,26 @@ func translateResponses(req chatRequest, f map[string]json.RawMessage) (chatRequ
 		}
 		req.ReasoningEffort = reasoning.Effort
 	}
-	var tools []struct {
-		Type        string          `json:"type"`
-		Name        string          `json:"name"`
-		Description string          `json:"description"`
-		Parameters  json.RawMessage `json:"parameters"`
-	}
+	var tools []json.RawMessage
 	if v := f["tools"]; len(v) > 0 {
 		if err := json.Unmarshal(v, &tools); err != nil {
 			return req, err
 		}
 	}
-	for _, tool := range tools {
+	for _, rawTool := range tools {
+		var tool struct {
+			Type        string          `json:"type"`
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			Parameters  json.RawMessage `json:"parameters"`
+		}
+		if err := json.Unmarshal(rawTool, &tool); err != nil {
+			return req, err
+		}
 		if tool.Type != "function" {
 			return req, fmt.Errorf("unsupported Responses tool type %q", tool.Type)
 		}
-		req.Tools = append(req.Tools, chatTool{Type: "function", Function: chatToolFunction{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters}})
+		req.Tools = append(req.Tools, chatTool{Type: "function", rawFunction: rawTool, Function: chatToolFunction{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters}})
 	}
 	req.ToolChoice = f["tool_choice"]
 	var text string
@@ -288,18 +292,22 @@ func translateAnthropic(req chatRequest, f map[string]json.RawMessage) (chatRequ
 		}
 		req.ToolChoice = jsonRaw(choice.Type)
 	}
-	var tools []struct {
-		Name        string          `json:"name"`
-		Description string          `json:"description"`
-		InputSchema json.RawMessage `json:"input_schema"`
-	}
+	var tools []json.RawMessage
 	if v := f["tools"]; len(v) > 0 {
 		if err := json.Unmarshal(v, &tools); err != nil {
 			return req, err
 		}
 	}
-	for _, tool := range tools {
-		req.Tools = append(req.Tools, chatTool{Type: "function", Function: chatToolFunction{Name: tool.Name, Description: tool.Description, Parameters: tool.InputSchema}})
+	for _, rawTool := range tools {
+		var tool struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			InputSchema json.RawMessage `json:"input_schema"`
+		}
+		if err := json.Unmarshal(rawTool, &tool); err != nil {
+			return req, err
+		}
+		req.Tools = append(req.Tools, chatTool{Type: "function", rawFunction: rawTool, Function: chatToolFunction{Name: tool.Name, Description: tool.Description, Parameters: tool.InputSchema}})
 	}
 	var messages []struct {
 		Role    string          `json:"role"`

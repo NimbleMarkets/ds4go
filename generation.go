@@ -25,6 +25,12 @@ type GenerateOptions struct {
 	TopP float32
 	// MinP applies minimum probability sampling when Temperature > 0.
 	MinP float32
+	// PresencePenalty subtracts this value from the logit of each token already
+	// emitted in the current reply. Zero disables the penalty.
+	PresencePenalty float32
+	// ModelSampling asks libds4 to fill unset sampling parameters for ThinkMode.
+	// When present, its values and Set flags supply the sampling configuration.
+	ModelSampling *ds4api.SamplingOptions
 	// Seed seeds ds4's sampler. A zero seed is valid and deterministic.
 	Seed uint64
 	// StopOnEOS stops generation when ds4 emits a generation stop token. For
@@ -57,6 +63,18 @@ type GenerateOptions struct {
 	Images []ds4api.VisionSpan
 }
 
+// ResolveSampling applies model-specific sampling defaults and returns options
+// with concrete values for the current think mode.
+func (opts GenerateOptions) ResolveSampling(engine *Engine) GenerateOptions {
+	if opts.ModelSampling != nil {
+		s := engine.ApplyQwen4SamplingDefaults(opts.ThinkMode, *opts.ModelSampling)
+		opts.Temperature, opts.TopK, opts.TopP, opts.MinP = s.Temperature, int(s.TopK), s.TopP, s.MinP
+		opts.PresencePenalty = s.PresencePenalty
+		opts.ModelSampling = nil
+	}
+	return opts
+}
+
 // Generator binds a ds4 engine and session for Go-native generation helpers.
 type Generator struct {
 	Engine  *ds4api.Engine
@@ -73,7 +91,7 @@ func (g Generator) Generate(prompt []int, opts GenerateOptions) ([]int, error) {
 	}, opts.Context); err != nil {
 		return nil, err
 	}
-	return g.Continue(opts)
+	return g.generateReply(opts, true)
 }
 
 // GenerateTokens synchronizes to prompt and generates tokens from the session.
@@ -86,7 +104,7 @@ func (g Generator) GenerateTokens(prompt *ds4api.Tokens, opts GenerateOptions) (
 	}, opts.Context); err != nil {
 		return nil, err
 	}
-	return g.Continue(opts)
+	return g.generateReply(opts, true)
 }
 
 // GeneratePrompt synchronizes to a rendered Prompt and generates tokens from
@@ -108,7 +126,7 @@ func (g Generator) GeneratePrompt(p *Prompt, opts GenerateOptions) ([]int, error
 		return nil, err
 	}
 	opts.Images = p.Images
-	return g.Continue(opts)
+	return g.generateReply(opts, true)
 }
 
 func syncWithContext(sync func() error, syncCancel func(ds4api.CancelFunc) error, ctx context.Context) error {
@@ -140,8 +158,14 @@ func shouldSampleGreedy(opts GenerateOptions) bool {
 	return opts.SampleControl != nil && opts.SampleControl()
 }
 
-// Continue generates tokens from the current session logits.
+// Continue extends the current reply from the session logits. Reuse its sampling
+// options to preserve presence-penalty history. When starting a reply after a
+// manual sync, call Session.BeginSampling with the resolved penalty first.
 func (g Generator) Continue(opts GenerateOptions) ([]int, error) {
+	return g.generateReply(opts, false)
+}
+
+func (g Generator) generateReply(opts GenerateOptions, begin bool) ([]int, error) {
 	if g.Session == nil {
 		return nil, errors.New("ds4go: nil session")
 	}
@@ -169,8 +193,24 @@ func (g Generator) Continue(opts GenerateOptions) ([]int, error) {
 			return g.Engine.TokenIsStopForThinkMode(token, opts.ThinkMode)
 		}
 	}
+	opts = opts.ResolveSampling(g.Engine)
+	if opts.PresencePenalty != 0 && g.Engine != nil && !g.Engine.SupportsPresencePenalty() {
+		return nil, errors.New("ds4go: presence penalties require libds4 v0.11 or later")
+	}
+	if begin {
+		g.Session.BeginSampling(opts.PresencePenalty)
+	}
 	var rng = opts.Seed
 	out := make([]int, 0, maxTokens)
+	emit := func(token int) {
+		out = append(out, token)
+		if opts.PresencePenalty != 0 {
+			g.Session.NoteOutput(token)
+		}
+		if opts.OnToken != nil {
+			opts.OnToken(token)
+		}
+	}
 
 	// Speculative decoding via MTP, gated like upstream's clients on
 	// mtp_draft_tokens > 1 alone: an external DeepSeek support model and GLM's
@@ -207,7 +247,13 @@ func (g Generator) Continue(opts GenerateOptions) ([]int, error) {
 		if !greedy {
 			token = g.Session.Sample(opts.Temperature, opts.TopK, opts.TopP, opts.MinP, &rng)
 		} else if opts.ExcludeToken != 0 {
+			if opts.PresencePenalty != 0 {
+				return out, errors.New("ds4go: greedy token exclusion cannot be combined with presence penalties")
+			}
 			token = g.Session.ArgmaxExcluding(opts.ExcludeToken)
+		} else if opts.PresencePenalty != 0 {
+			// libds4 applies presence bias in session_sample, including at temperature zero.
+			token = g.Session.Sample(0, opts.TopK, opts.TopP, opts.MinP, &rng)
 		} else {
 			token = g.Session.Argmax()
 		}
@@ -244,10 +290,7 @@ func (g Generator) Continue(opts GenerateOptions) ([]int, error) {
 			if len(accepted) == 0 {
 				// Speculative decoding rejected everything; fall back to
 				// evaluating the argmax token normally.
-				out = append(out, token)
-				if opts.OnToken != nil {
-					opts.OnToken(token)
-				}
+				emit(token)
 				if err := g.Session.Eval(token); err != nil {
 					return out, err
 				}
@@ -263,10 +306,7 @@ func (g Generator) Continue(opts GenerateOptions) ([]int, error) {
 						}
 						return out, nil
 					}
-					out = append(out, t)
-					if opts.OnToken != nil {
-						opts.OnToken(t)
-					}
+					emit(t)
 					i++
 					if ti+1 >= len(accepted) {
 						break
@@ -294,10 +334,7 @@ func (g Generator) Continue(opts GenerateOptions) ([]int, error) {
 				}
 			}
 		} else {
-			out = append(out, token)
-			if opts.OnToken != nil {
-				opts.OnToken(token)
-			}
+			emit(token)
 			if err := g.Session.Eval(token); err != nil {
 				return out, err
 			}

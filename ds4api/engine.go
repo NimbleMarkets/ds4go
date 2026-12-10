@@ -91,6 +91,7 @@ func (l *Library) NewEngine(opts EngineOptions) (*Engine, error) {
 		SSDStreaming:                 opts.SSDStreaming,
 		SSDStreamingCold:             opts.SSDStreamingCold,
 		InspectOnly:                  opts.InspectOnly,
+		FirstTokenTest:               opts.FirstTokenTest,
 		PlacementCtxHint:             int32(opts.PlacementCtxHint),
 		PlacementSessionCountHint:    int32(opts.PlacementSessionCountHint),
 		ShareSessionPrefillWorkspace: opts.ShareSessionPrefillWorkspace,
@@ -826,6 +827,11 @@ func (e *Engine) IsQwen435B() bool {
 	return e != nil && e.ptr != 0 && e.lib.raw.ds4EngineIsQwen435B != nil && e.lib.raw.ds4EngineIsQwen435B(e.ptr)
 }
 
+// SupportsPresencePenalty reports whether libds4 tracks emitted tokens for sampling.
+func (e *Engine) SupportsPresencePenalty() bool {
+	return e != nil && e.lib != nil && e.lib.raw.ds4SessionBeginSampling != nil && e.lib.raw.ds4SessionNoteOutput != nil
+}
+
 // ApplyQwen4SamplingDefaults returns the model defaults for unset sampling
 // options. Libraries without this helper preserve the caller's options.
 func (e *Engine) ApplyQwen4SamplingDefaults(mode ThinkMode, opts SamplingOptions) SamplingOptions {
@@ -1097,4 +1103,23 @@ func (e *Engine) ContextMemoryEstimateWithPrefill(backend Backend, ctxSize int, 
 		RawCap:          cm.RawCap,
 		CompCap:         cm.CompCap,
 	}
+}
+
+// AppendTokenized appends one field to tokens. When control is true it
+// recognizes rendered-chat markers, otherwise it tokenizes ordinary text.
+func (e *Engine) AppendTokenized(tokens *Tokens, text string, control bool) error {
+	unlock, err := e.require()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if tokens == nil || !tokens.owned || tokens.lib != e.lib {
+		return errors.New("ds4: expected an owned token vector from this library")
+	}
+	tokenize := e.lib.raw.ds4TokenizeText
+	if control {
+		tokenize = e.lib.raw.ds4TokenizeRenderedChat
+	}
+	tokenize(e.ptr, text, tokens.cptr())
+	return nil
 }

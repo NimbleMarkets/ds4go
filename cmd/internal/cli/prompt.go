@@ -19,8 +19,9 @@ import (
 )
 
 type cliMessage struct {
-	role    string
-	content string
+	role      string
+	content   string
+	reasoning string
 	// parts, when set, is the multimodal content (text and images) and
 	// replaces content for prompt rendering.
 	parts []ds4.ContentPart
@@ -249,7 +250,7 @@ func generateOne(engine *ds4.Engine, session *ds4.Session, cfg *cliopts.CLIConfi
 
 	if parts := cfg.ImageParts(promptText); parts != nil {
 		msgs := []ds4.ChatMessage{{Role: "user", Parts: parts}}
-		prompt, err := ds4.BuildChatPromptMultimodal(engine, ds4.NewImageEncoder(engine), cfg.System, nil, msgs, cfg.ThinkMode())
+		prompt, err := ds4.BuildChatPromptMultimodal(engine, ds4.NewImageEncoder(engine), cfg.SystemPrompt(engine), nil, msgs, cfg.ThinkMode())
 		if err != nil {
 			if ds4.IsVisionEncoderMissing(err) {
 				fmt.Fprintln(os.Stderr, "ds4: this prompt has an image but no vision encoder is loaded; "+visionHint(cfg))
@@ -435,7 +436,7 @@ func chat(engine *ds4.Engine, session *ds4.Session, cfg *cliopts.CLIConfig) erro
 
 func runChatTurn(engine *ds4.Engine, session *ds4.Session, cfg *cliopts.CLIConfig, images *ds4.ImageEncoder, history *[]cliMessage, msg cliMessage, thinkMode ds4.ThinkMode) error {
 	*history = append(*history, msg)
-	prompt, err := buildChatPrompt(engine, images, cfg.System, *history, thinkMode)
+	prompt, err := buildChatPrompt(engine, images, cfg.SystemPrompt(engine), *history, thinkMode)
 	if err != nil {
 		*history = (*history)[:len(*history)-1]
 		if ds4.IsVisionEncoderMissing(err) {
@@ -465,14 +466,18 @@ func runChatTurn(engine *ds4.Engine, session *ds4.Session, cfg *cliopts.CLIConfi
 		}
 		return err
 	}
-	*history = append(*history, cliMessage{role: "assistant", content: response.String()})
+	reply := cliMessage{role: "assistant", content: response.String()}
+	if engine.IsQwen435B() && engine.ThinkModeEnabled(thinkMode) {
+		reply.reasoning, reply.content, _ = strings.Cut(reply.content, "</think>")
+	}
+	*history = append(*history, reply)
 	return nil
 }
 
 func buildChatPrompt(engine *ds4.Engine, images *ds4.ImageEncoder, system string, history []cliMessage, think ds4.ThinkMode) (*ds4.Prompt, error) {
 	msgs := make([]ds4.ChatMessage, 0, len(history))
 	for _, m := range history {
-		msgs = append(msgs, ds4.ChatMessage{Role: m.role, Content: m.content, Parts: m.parts})
+		msgs = append(msgs, ds4.ChatMessage{Role: m.role, Content: m.content, Parts: m.parts, ReasoningContent: m.reasoning})
 	}
 	return ds4.BuildChatPromptMultimodal(engine, images, system, nil, msgs, think)
 }

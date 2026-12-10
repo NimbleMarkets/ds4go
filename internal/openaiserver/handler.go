@@ -128,6 +128,10 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, protocol string)
 		writeError(w, 400, err.Error())
 		return
 	}
+	if req.PresencePenalty != nil && *req.PresencePenalty != 0 && !s.engine.SupportsPresencePenalty() {
+		writeError(w, 400, "presence penalties require libds4 v0.11 or later")
+		return
+	}
 	if _, err := selectedTools(req); err != nil {
 		writeError(w, 400, err.Error())
 		return
@@ -288,7 +292,8 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 		return clientError{err}
 	}
 	req.Tools = tools
-	think, err := thinkModeForRequest(req)
+	qwen35 := s.engine.IsQwen435B()
+	think, err := modelThinkMode(req, qwen35)
 	if err != nil {
 		return clientError{err}
 	}
@@ -359,10 +364,11 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 	}
 	opts.Context = genCtx
 	opts.ThinkMode = think
+	opts = opts.ResolveSampling(s.engine)
 	opts.MaxTokens = limit
 	decoder := dsml.NewStreamDecoderSyntax(ds4.ToolSyntax(s.engine), s.engine.ThinkModeEnabled(think))
 	opts.SampleControl = decoder.WantsGreedySampling
-	if req.RawPrompt != nil {
+	if req.RawPrompt != nil || qwen35 {
 		opts.SampleControl = nil
 	}
 	filter := stopFilter{stops: stops}
@@ -424,6 +430,7 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 	if req.IgnoreEOS || s.batcher != nil {
 		err = s.syncPrompt(genCtx, session, prompt)
 		if err == nil {
+			session.BeginSampling(opts.PresencePenalty)
 			for len(generated) < min(limit, s.cfg.Ctx-prompt.Tokens.Len()-1) {
 				if genCtx.Err() != nil {
 					err = genCtx.Err()
@@ -435,7 +442,7 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 				case req.IgnoreEOS:
 					token = session.ArgmaxIgnoringEOS(think)
 				case opts.Temperature <= 0 || opts.SampleControl != nil && opts.SampleControl():
-					token = session.Argmax()
+					token = session.Sample(0, opts.TopK, opts.TopP, opts.MinP, &opts.Seed)
 				default:
 					token = session.Sample(opts.Temperature, opts.TopK, opts.TopP, opts.MinP, &opts.Seed)
 				}
@@ -455,6 +462,9 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 					break
 				}
 
+				if opts.PresencePenalty != 0 {
+					session.NoteOutput(token)
+				}
 				generated = append(generated, token)
 				opts.OnToken(token)
 			}

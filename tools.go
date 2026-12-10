@@ -368,6 +368,9 @@ func buildChatPrompt(engine *Engine, images *ImageEncoder, system string, tools 
 	if engine == nil {
 		return nil, errors.New("ds4go: nil engine")
 	}
+	if engine.IsQwen435B() {
+		return buildQwen35Prompt(engine, images, system, tools, history, think)
+	}
 	if render == nil {
 		render = renderChatMessage
 	}
@@ -424,31 +427,10 @@ func buildChatPrompt(engine *Engine, images *ImageEncoder, system string, tools 
 	prompt := &Prompt{Tokens: tokens}
 	for _, msg := range rendered {
 		if len(msg.images) > 0 {
-			if images == nil {
-				prompt.Free()
-				return nil, errors.New("ds4go: history contains images but no ImageEncoder was supplied")
-			}
-			embs := make([]*ds4api.VisionEmbedding, 0, len(msg.images))
-			for _, img := range msg.images {
-				emb, err := images.Encode(img)
-				if err != nil {
-					for _, e := range embs {
-						e.Free()
-					}
-					prompt.Free()
-					return nil, err
-				}
-				embs = append(embs, emb)
-			}
-			spans, err := engine.ChatAppendMultimodalMessage(tokens, msg.role, msg.parts, embs)
-			if err != nil {
-				for _, e := range embs {
-					e.Free()
-				}
+			if err := appendImageMessage(engine, images, prompt, msg); err != nil {
 				prompt.Free()
 				return nil, err
 			}
-			prompt.Images = append(prompt.Images, spans...)
 			continue
 		}
 		if msg.prerendered {
@@ -1155,4 +1137,30 @@ func orderToolResultsByCall(history []ChatMessage) []ChatMessage {
 		})
 	}
 	return out
+}
+
+func appendImageMessage(engine *Engine, images *ImageEncoder, prompt *Prompt, msg renderedChatMessage) error {
+	if images == nil {
+		return errors.New("ds4go: history contains images but no ImageEncoder was supplied")
+	}
+	embs := make([]*ds4api.VisionEmbedding, 0, len(msg.images))
+	for _, img := range msg.images {
+		emb, err := images.Encode(img)
+		if err != nil {
+			for _, e := range embs {
+				e.Free()
+			}
+			return err
+		}
+		embs = append(embs, emb)
+	}
+	spans, err := engine.ChatAppendMultimodalMessage(prompt.Tokens, msg.role, msg.parts, embs)
+	if err != nil {
+		for _, e := range embs {
+			e.Free()
+		}
+		return err
+	}
+	prompt.Images = append(prompt.Images, spans...)
+	return nil
 }

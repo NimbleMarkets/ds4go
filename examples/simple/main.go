@@ -71,7 +71,7 @@ func run(cfg *cliopts.CLIConfig) error {
 		promptText = defaultPrompt
 	}
 
-	tokens, err := engine.EncodeChatPrompt(cfg.System, promptText, cfg.ThinkMode())
+	tokens, err := engine.EncodeChatPrompt(cfg.SystemPrompt(engine), promptText, cfg.ThinkMode())
 	if err != nil {
 		return err
 	}

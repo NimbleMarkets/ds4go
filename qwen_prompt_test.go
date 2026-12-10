@@ -1,6 +1,7 @@
 package ds4
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -148,5 +149,64 @@ func TestQwenAssistantHistoryChatML(t *testing.T) {
 				check(prompt.Tokens, nil)
 			}
 		})
+	}
+}
+
+func TestQwen35ReplySampling(t *testing.T) {
+	lib, ctl := ds4api.NewMockLibraryWithControls()
+	ctl.SetQwen435B(true)
+	for _, mtp := range []bool{false, true} {
+		eng, err := lib.NewEngine(EngineOptions{GLMMTP: mtp})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := eng.NewSession(256)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := Generator{Engine: eng, Session: sess}
+		for _, budget := range []int{5, 2} {
+			out, err := g.Generate([]int{11, 12, 13}, GenerateOptions{MaxTokens: budget, ThinkMode: ThinkNone, ModelSampling: &ds4api.SamplingOptions{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			penalty, recorded := ctl.SamplingOutput()
+			if penalty != 1.5 || len(out) != budget || !slices.Equal(out, recorded) {
+				t.Fatalf("MTP %t: out=%v, penalty=%v recorded=%v", mtp, out, penalty, recorded)
+			}
+			more, err := g.Continue(GenerateOptions{MaxTokens: 1, PresencePenalty: penalty})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, recorded = ctl.SamplingOutput()
+			if !slices.Equal(append(out, more...), recorded) {
+				t.Fatalf("continuation lost emitted tokens: %v", recorded)
+			}
+
+		}
+		sess.Close()
+		eng.Close()
+	}
+}
+
+func TestQwen35ToolImageUsesToolRole(t *testing.T) {
+	eng, ctl := qwenMockEngine(t)
+	defer eng.Close()
+	ctl.SetQwen435B(true)
+	ctl.SetVision(true)
+	images := NewImageEncoder(eng)
+	images.SetLimits(0, 0)
+	msg := ChatMessage{Role: "tool", Parts: []ContentPart{{Text: "before"}, {Image: &ImageInput{Data: []byte("image")}}, {Text: "after"}}}
+	p, err := BuildChatPromptMultimodal(eng, images, "", nil, []ChatMessage{msg}, ThinkNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Free()
+	if len(p.Images) != 1 {
+		t.Fatalf("image spans=%d", len(p.Images))
+	}
+	start := int(p.Images[0].TokenStart)
+	if !slices.Equal(p.Tokens.Slice()[start-2:start], wordTokens(t, eng, "tool: before")) {
+		t.Fatal("image lost its tool role or preceding text")
 	}
 }

@@ -82,27 +82,44 @@ func renderQwenToolsSection(tools []Tool) (string, error) {
 	if len(tools) == 0 {
 		return "", nil
 	}
+	schemas, err := QwenToolSchemas(tools)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(qwenToolsSectionTemplate, strings.Join(schemas, "\n")), nil
+}
+
+// QwenToolSchemas returns each tool schema as a Qwen prompt JSON field.
+func QwenToolSchemas(tools []Tool) ([]string, error) {
 	schemas := make([]string, len(tools))
 	for i, t := range tools {
 		if err := qwenValidateName("tool name", t.Name); err != nil {
-			return "", err
+			return nil, err
+		}
+		if len(t.RawFunction) > 0 {
+			schema, ok := canonicalJSON(string(t.RawFunction))
+			if !ok || !jsonIsObject(t.RawFunction) {
+				return nil, fmt.Errorf("dsml: tool %q function schema must be a JSON object", t.Name)
+			}
+			schemas[i] = `{"type": "function", "function": ` + schema + "}"
+			continue
 		}
 		params := []byte(t.Parameters)
 		if len(params) == 0 {
 			params = []byte("{}")
 		}
 		if !json.Valid(params) {
-			return "", fmt.Errorf("dsml: tool %q parameters is not valid JSON", t.Name)
+			return nil, fmt.Errorf("dsml: tool %q parameters is not valid JSON", t.Name)
 		}
 		if !jsonIsObject(params) {
-			return "", fmt.Errorf("dsml: tool %q parameters must be a JSON object", t.Name)
+			return nil, fmt.Errorf("dsml: tool %q parameters must be a JSON object", t.Name)
 		}
 		schemas[i] = fmt.Sprintf(
 			`{"type": "function", "function": {"name": %s, "description": %s, "parameters": %s}}`,
 			canonicalJSONString(t.Name), canonicalJSONString(t.Description),
 			canonicalSchemaParams(params))
 	}
-	return fmt.Sprintf(qwenToolsSectionTemplate, strings.Join(schemas, "\n")), nil
+	return schemas, nil
 }
 
 // renderQwenToolCalls renders assistant tool calls as Qwen markup, mirroring
@@ -116,45 +133,64 @@ func renderQwenToolCalls(calls []ToolCall) (string, error) {
 	}
 	var b strings.Builder
 	for i, c := range calls {
-		if err := qwenValidateName("tool name", c.Name); err != nil {
-			return "", err
-		}
 		if i > 0 {
 			b.WriteByte('\n')
 		}
 		b.WriteString(qwenToolCallStart)
 		b.WriteByte('\n')
-		b.WriteString(qwenFnStart)
-		b.WriteString(c.Name)
-		b.WriteString(">\n")
-		pairs, err := orderedJSONPairs(c.Arguments)
+		body, err := qwenCallBody(c, false)
 		if err != nil {
-			return "", fmt.Errorf("dsml: tool %q arguments are not a JSON object: %w", c.Name, err)
+			return "", err
 		}
-		for _, p := range pairs {
-			if err := qwenValidateName("argument name", p.key); err != nil {
-				return "", err
-			}
-			var value string
-			if json.Unmarshal(p.value, &value) != nil {
-				var buf bytes.Buffer
-				if err := json.Compact(&buf, p.value); err != nil {
-					return "", fmt.Errorf("dsml: could not compact argument %q: %w", p.key, err)
-				}
-				value = buf.String()
-			}
-			b.WriteString(qwenParamStart)
-			b.WriteString(p.key)
-			b.WriteString(">\n")
-			b.WriteString(escapeToolText(value, qwenParamEnd))
-			b.WriteByte('\n')
-			b.WriteString(qwenParamEnd)
-			b.WriteByte('\n')
-		}
-		b.WriteString(qwenFnEnd)
-		b.WriteByte('\n')
+		b.WriteString(body)
 		b.WriteString(qwenToolCallEnd)
 	}
+	return b.String(), nil
+}
+
+// Qwen35CallBody renders the ordinary-text field between Qwen4-35B's
+// tool_call control tokens, preserving JSON argument order.
+func Qwen35CallBody(c ToolCall) (string, error) { return qwenCallBody(c, true) }
+
+func qwenCallBody(c ToolCall, native35 bool) (string, error) {
+	if err := qwenValidateName("tool name", c.Name); err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString(qwenFnStart)
+	b.WriteString(c.Name)
+	b.WriteString(">\n")
+	pairs, err := orderedJSONPairs(c.Arguments)
+	if err != nil {
+		return "", fmt.Errorf("dsml: tool %q arguments are not a JSON object: %w", c.Name, err)
+	}
+	for _, p := range pairs {
+		if err := qwenValidateName("argument name", p.key); err != nil {
+			return "", err
+		}
+		var value string
+		if native35 && len(p.value) > 0 && p.value[0] != '"' {
+			value = canonicalSchemaParams(p.value)
+		} else if json.Unmarshal(p.value, &value) != nil {
+			var buf bytes.Buffer
+			if err := json.Compact(&buf, p.value); err != nil {
+				return "", fmt.Errorf("dsml: could not compact argument %q: %w", p.key, err)
+			}
+			value = buf.String()
+		}
+		b.WriteString(qwenParamStart)
+		b.WriteString(p.key)
+		b.WriteString(">\n")
+		if !native35 {
+			value = escapeToolText(value, qwenParamEnd)
+		}
+		b.WriteString(value)
+		b.WriteByte('\n')
+		b.WriteString(qwenParamEnd)
+		b.WriteByte('\n')
+	}
+	b.WriteString(qwenFnEnd)
+	b.WriteByte('\n')
 	return b.String(), nil
 }
 

@@ -84,7 +84,7 @@ func run(cfg *cliopts.CLIConfig, mock, fetchImage, allowPrivate, scratch bool, s
 		}
 	}
 
-	system := cfg.System
+	system := cfg.SystemPrompt(engine)
 	if system != "" {
 		system += "\n\n"
 	}

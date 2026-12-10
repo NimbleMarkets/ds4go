@@ -83,7 +83,7 @@ func run(cfg *cliopts.CLIConfig) error {
 			return nil
 		}
 		history = append(history, message{"user", line})
-		prompt, err := buildPrompt(engine, cfg.System, history, cfg.ThinkMode())
+		prompt, err := buildPrompt(engine, cfg.SystemPrompt(engine), history, cfg.ThinkMode())
 		if err != nil {
 			return err
 		}
@@ -106,6 +106,17 @@ func run(cfg *cliopts.CLIConfig) error {
 }
 
 func buildPrompt(engine *ds4.Engine, system string, history []message, think ds4.ThinkMode) (*ds4.Tokens, error) {
+	if engine.IsQwen435B() {
+		msgs := make([]ds4.ChatMessage, 0, len(history))
+		for _, msg := range history {
+			turn := ds4.ChatMessage{Role: msg.role, Content: msg.content}
+			if msg.role == "assistant" && engine.ThinkModeEnabled(think) {
+				turn.ReasoningContent, turn.Content, _ = strings.Cut(turn.Content, "</think>")
+			}
+			msgs = append(msgs, turn)
+		}
+		return ds4.BuildChatPrompt(engine, system, nil, msgs, think)
+	}
 	tokens, err := engine.NewTokens(nil)
 	if err != nil {
 		return nil, err

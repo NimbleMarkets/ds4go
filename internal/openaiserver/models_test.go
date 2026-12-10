@@ -22,6 +22,7 @@ func TestModelDiscoveryMatchesLoadedEngine(t *testing.T) {
 		{"V4.1", func(c *ds4api.MockControls) { c.SetDeepSeek41(true) }, []string{"deepseek-v4.1-flash"}},
 		{"GLM5.2", func(c *ds4api.MockControls) { c.SetGLM(true) }, []string{"glm-5.2", "glm-5.2-chat", "glm-5.2-reasoner"}},
 		{"GLM5.3", func(c *ds4api.MockControls) { c.SetGLM(true); c.SetGLM53(true) }, []string{"glm-5.3-flash", "glm-5.3-flash-chat", "glm-5.3-flash-reasoner"}},
+		{"Qwen4-35B", func(c *ds4api.MockControls) { c.SetQwen435B(true) }, []string{"qwen4-35b-a3b", "qwen4-35b-a3b-chat", "qwen4-35b-a3b-reasoner"}},
 		{"Qwen", func(c *ds4api.MockControls) { c.SetQwen4(true) }, []string{"qwen3.8-flash-next", "qwen3.8-flash-next-chat", "qwen3.8-flash-next-reasoner"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,7 +65,7 @@ func TestModelDiscoveryMatchesLoadedEngine(t *testing.T) {
 						if entry.ContextLength != 4096 || entry.TopProvider.ContextLength != 4096 || entry.TopProvider.MaxCompletionTokens != min(limit, 4096) || entry.TopProvider.IsModerated {
 							t.Errorf("limits = %+v", entry)
 						}
-						if !reflect.DeepEqual(entry.SupportedParameters, []string{"tools", "tool_choice", "max_tokens", "max_completion_tokens", "temperature", "top_p", "top_k", "min_p", "ignore_eos", "stop", "seed", "stream", "reasoning_effort", "chat_template_kwargs"}) {
+						if !reflect.DeepEqual(entry.SupportedParameters, []string{"tools", "tool_choice", "max_tokens", "max_completion_tokens", "temperature", "top_p", "top_k", "min_p", "ignore_eos", "stop", "seed", "stream", "reasoning_effort", "chat_template_kwargs", "presence_penalty"}) {
 							t.Errorf("parameters = %v", entry.SupportedParameters)
 						}
 						detail := httptest.NewRecorder()
@@ -124,7 +125,7 @@ func TestModelRoutesAliasesErrorsAndCORS(t *testing.T) {
 }
 
 func TestModelAliasesControlThinking(t *testing.T) {
-	for _, id := range []string{"deepseek-chat", "qwen3.8-flash-next-chat", "qwen/qwen3.8-flash-next-chat", "glm-5.2-no-think", "glm-5.3-flash-nothink", "zai/glm-5.3-flash-chat"} {
+	for _, id := range []string{"deepseek-chat", "qwen3.8-flash-next-chat", "qwen/qwen3.8-flash-next-chat", "qwen/qwen4-35b-a3b-no-think", "glm-5.2-no-think", "glm-5.3-flash-nothink", "zai/glm-5.3-flash-chat"} {
 		req := chatRequest{Model: id, ReasoningEffort: json.RawMessage(`"high"`)}
 		if got, err := thinkModeForRequest(req); err != nil || got != ds4.ThinkNone {
 			t.Errorf("%s = %v, %v", id, got, err)

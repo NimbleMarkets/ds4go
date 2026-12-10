@@ -90,25 +90,26 @@ func TestLoadPromptPrefix(t *testing.T) {
 // closed with EOS (GLM's template closes its own turns).
 func TestAppendPromptPrefixRendersTurns(t *testing.T) {
 	turns := []PromptPrefixTurn{{Role: "user", Content: "hi"}, {Role: "assistant", Content: "hello"}}
-	for _, glm := range []bool{false, true} {
+	for _, family := range []string{"deepseek", "glm", "qwen"} {
 		lib, ctl := ds4api.NewMockLibraryWithControls()
-		ctl.SetGLM(glm)
+		ctl.SetGLM(family == "glm")
+		ctl.SetQwen4(family == "qwen")
 		eng, err := lib.NewEngine(EngineOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, _ := eng.NewTokens(nil)
 		if err := AppendPromptPrefix(eng, got, turns); err != nil {
-			t.Fatalf("glm=%v: AppendPromptPrefix: %v", glm, err)
+			t.Fatalf("family=%s: AppendPromptPrefix: %v", family, err)
 		}
 		want, _ := eng.NewTokens(nil)
 		_ = eng.ChatAppendMessage(want, "user", "hi")
 		_ = eng.ChatAppendMessage(want, "assistant", "hello")
-		if !glm {
+		if family == "deepseek" {
 			want.Push(eng.TokenEOS())
 		}
 		if g, w := got.Slice(), want.Slice(); len(g) != len(w) || !equalInts(g, w) {
-			t.Errorf("glm=%v: tokens = %v, want %v", glm, g, w)
+			t.Errorf("family=%s: tokens = %v, want %v", family, g, w)
 		}
 		got.Free()
 		want.Free()

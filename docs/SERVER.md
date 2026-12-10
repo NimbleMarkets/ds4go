@@ -62,7 +62,11 @@ advertised only when a vision encoder is actually loaded.
 
 ## Request controls
 
-Sampling defaults are `temperature: 1`, `top_k: 0`, `top_p: 1`, and `min_p: 0.05`.
+Qwen4-35B uses temperature 1 and top-p 0.95 when thinking. With thinking
+disabled it uses temperature 0.7, top-p 0.8 and presence penalty 1.5. Both
+modes use top-k 20 and min-p 0. Other models default to temperature 1,
+top-k 0, top-p 1 and min-p 0.05. With libds4 v0.11, `presence_penalty`
+accepts values from -2 to 2 and applies only to tokens emitted in the current reply.
 Temperature and top-k must be nonnegative; top-p and min-p must be in [0,1].
 Explicit zero values are preserved. An omitted seed is randomized; `seed: 0`
 is deterministic. `ignore_eos` requires explicit `temperature: 0`.

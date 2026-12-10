@@ -133,6 +133,9 @@ type MockControls struct {
 	glm53           bool
 	deepseek41      bool
 	qwen4           bool
+	qwen435B        bool
+	lastPenalty     float32
+	outputTokens    []int
 	vision          bool
 	multimodalFail  int // image index at which the mock multimodal append fails; -1 never
 	imatrix         *IMatrixCall
@@ -296,10 +299,31 @@ func (c *MockControls) SetQwen4(enabled bool) {
 	c.qwen4 = enabled
 }
 
+// SamplingOutput returns the penalty and emitted tokens for the most recent
+// mock completion started with BeginSampling.
+func (c *MockControls) SamplingOutput() (float32, []int) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.lastPenalty, append([]int(nil), c.outputTokens...)
+}
+
+// SetQwen435B selects the Qwen4-35B-A3B mock variant.
+func (c *MockControls) SetQwen435B(enabled bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.qwen435B = enabled
+}
+
+func (c *MockControls) isQwen435B() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.qwen435B
+}
+
 func (c *MockControls) isQwen4() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.qwen4
+	return c.qwen4 || c.qwen435B
 }
 
 func (c *MockControls) hasVision() bool {
@@ -506,11 +530,18 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	// thinking-control markers); tests opt into GLM behaviour via MockControls.
 	r.ds4EngineIsGLMDSA = func(e uintptr) bool { return ctl.isGLM() }
 	r.ds4EngineIsDeepseek41 = func(e uintptr) bool { return ctl.isDeepSeek41() }
-	r.ds4EngineIsQwen435B = func(uintptr) bool { return false }
+	r.ds4EngineIsQwen435B = func(uintptr) bool { return ctl.isQwen435B() }
 	r.ds4EngineIsQwen4 = func(e uintptr) bool { return ctl.isQwen4() }
 	r.ds4EngineIsGLM53 = func(e uintptr) bool { return ctl.isGLM53() }
 	// Upstream DS4_QWEN4_REASONING_XHIGH / _LOW; medium sets no instruction.
 	r.ds4Qwen4ReasoningEffortText = func(mode ThinkMode) string {
+		if ctl.isQwen435B() {
+			effort := map[ThinkMode]string{ThinkNone: "off", ThinkLow: "low", ThinkMax: "xhigh"}[mode]
+			if effort == "" {
+				effort = "high"
+			}
+			return "Reasoning effort is set to " + effort + "."
+		}
 		switch mode {
 		case ThinkHigh, ThinkMax:
 			return "Reasoning effort is set to xhigh. Please think carefully through the task, " +
@@ -716,6 +747,41 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	}
 	r.ds4SessionArgmax = mockSessionArgmax
 	r.ds4SessionArgmaxExcluding = func(s uintptr, excludedID int32) int32 { return mockSessionArgmax(s) }
+	r.ds4SessionBeginSampling = func(_ uintptr, p float32) {
+		ctl.mu.Lock()
+		defer ctl.mu.Unlock()
+		ctl.lastPenalty = p
+		ctl.outputTokens = nil
+	}
+	r.ds4SessionNoteOutput = func(_ uintptr, token int32) {
+		ctl.mu.Lock()
+		defer ctl.mu.Unlock()
+		ctl.outputTokens = append(ctl.outputTokens, int(token))
+	}
+	r.ds4ApplyQwen4SamplingDefaults = func(_ uintptr, mode ThinkMode, s *SamplingOptions) {
+		if !ctl.isQwen435B() {
+			return
+		}
+		temperature, topP, penalty := float32(.7), float32(.8), float32(1.5)
+		if mockThinkModeEnabled(mode) {
+			temperature, topP, penalty = 1, .95, 0
+		}
+		if !s.TemperatureSet {
+			s.Temperature = temperature
+		}
+		if !s.TopPSet {
+			s.TopP = topP
+		}
+		if !s.MinPSet {
+			s.MinP = 0
+		}
+		if !s.TopKSet {
+			s.TopK = 20
+		}
+		if !s.PresencePenaltySet {
+			s.PresencePenalty = penalty
+		}
+	}
 	r.ds4SessionSample = mockSessionSample
 	r.ds4SessionTopLogprobs = func(s uintptr, out *cTokenScore, k int32) int32 {
 		sess := mockSessionPtr(s)

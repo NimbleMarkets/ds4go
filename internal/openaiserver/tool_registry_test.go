@@ -52,3 +52,22 @@ func TestServerToolSchemaCoercionAndExactReplay(t *testing.T) {
 		})
 	}
 }
+
+func TestQwen35WireSchema(t *testing.T) {
+	var req chatRequest
+	if err := json.Unmarshal([]byte(`{"tools":[{"type":"function","function":{"strict":true,"parameters":{},"name":"lookup"}}]}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	tools, err := convertTools(req.Tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas, err := dsml.QwenToolSchemas(tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"type": "function", "function": {"strict": true, "parameters": {}, "name": "lookup"}}`
+	if len(schemas) != 1 || schemas[0] != want {
+		t.Fatalf("schemas=%v, want %s", schemas, want)
+	}
+}
