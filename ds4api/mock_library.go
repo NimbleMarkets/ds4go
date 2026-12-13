@@ -556,6 +556,8 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	r.ds4Deepseek41ReasoningEffortText = func(mode ThinkMode) string {
 		level := mode.Level()
 		switch mode {
+		case ThinkLow:
+			level = 50
 		case ThinkHigh:
 			level = 75
 		case ThinkMax:

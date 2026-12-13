@@ -94,8 +94,8 @@ const (
 	// ThinkMax requests maximum-effort thinking. ds4 may downgrade it to
 	// ThinkHigh when the context is below ThinkMaxMinContext.
 	ThinkMax = ds4api.ThinkMax
-	// ThinkLow is the OpenAI "low" / "minimal" effort (Qwen3.8's brief
-	// thinking; High elsewhere).
+	// ThinkLow is the OpenAI "low" / "minimal" effort. DeepSeek V4.1
+	// renders it as level 50 with libds4 v0.11.
 	ThinkLow = ds4api.ThinkLow
 	// ThinkMedium is the OpenAI "medium" effort (no instruction on Qwen3.8).
 	ThinkMedium = ds4api.ThinkMedium

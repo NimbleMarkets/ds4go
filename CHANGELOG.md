@@ -2,6 +2,23 @@
 
 NOTE: This currently needs a patched `ds4` to make a shared library and route logging and aborts; we also embed the `.metal` files.   See https://github.com/NimbleMarkets/ds4/tree/nm-shared
 
+## Unreleased
+
+Compatible with libds4 **v0.11.20261210**. Upgrade ds4go when upgrading
+libds4 from v0.10 to v0.11. The native engine options struct kept its size,
+but the new `ngrams_in_ram` field shifted the SSD streaming and inspect flags.
+Updated ds4go selects the correct flag layout for either library version.
+
+* Add `qwen4-35b-q4k` and `qwen4-35b-bf16` to the model library. Both
+  include vision and MTP. Existing text-only downloads can be upgraded by
+  fetching the missing encoder bytes. Use `--ngrams-in-ram` to preload the
+  n-gram table with libds4 v0.11.
+* Match Qwen4-35B chat formatting, tool-call replay, and model-specific
+  sampling defaults. The server exposes chat and reasoner aliases and
+  accepts an explicit `presence_penalty`, including zero.
+* Match libds4 v0.11 in the DeepSeek V4.1 mock. The OpenAI `low` and
+  `minimal` reasoning efforts render the same instruction as numeric level 50.
+
 ## v0.12.0 (2026-11-08)
 
 Matches libds4 **v0.10.20261108** (nm-shared 495e39a). Older libraries keep

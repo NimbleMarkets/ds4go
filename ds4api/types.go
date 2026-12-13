@@ -49,11 +49,11 @@ const (
 	// may downgrade it to ThinkHigh when the context is below ThinkMaxMinContext.
 	ThinkMax
 	// ThinkLow is upstream's DS4_THINK_LOW: the OpenAI "low" (and "minimal")
-	// reasoning effort. Qwen3.8 renders it as its brief-thinking instruction;
-	// GLM treats it as High and DeepSeek V4.1 as thinking with no effort line.
+	// reasoning effort. Qwen3.8 renders its brief-thinking instruction.
+	// GLM uses High and DeepSeek V4.1 uses level 50 with libds4 v0.11.
 	ThinkLow
 	// ThinkMedium is upstream's DS4_THINK_MEDIUM: the OpenAI "medium" effort.
-	// Qwen3.8 adds no instruction for it; other families treat it as ThinkLow.
+	// DeepSeek V4.1 and Qwen3.8 omit the effort instruction for this mode.
 	ThinkMedium
 )
 

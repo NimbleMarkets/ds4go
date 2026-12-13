@@ -7,9 +7,7 @@ import (
 
 // ThinkLow and ThinkMedium are upstream's DS4_THINK_LOW and DS4_THINK_MEDIUM,
 // appended after MAX so the older constants keep their numbers. They are
-// named modes (no level), enabled like HIGH, and each family renders them
-// its own way: GLM as its High line, V4.1 as no effort line at all, Qwen as
-// the low instruction or nothing for medium.
+// named modes. Each model family chooses how to render them.
 func TestThinkLowAndMediumMirrorUpstream(t *testing.T) {
 	if ThinkLow != 3 || ThinkMedium != 4 {
 		t.Fatalf("ThinkLow, ThinkMedium = %d, %d, want 3, 4 (appended after ThinkMax)", ThinkLow, ThinkMedium)
@@ -30,9 +28,13 @@ func TestThinkLowAndMediumMirrorUpstream(t *testing.T) {
 		if got := eng.GLMReasoningEffortText(mode); got != "Reasoning Effort: High" {
 			t.Errorf("GLM effort for %d = %q, want the High line", mode, got)
 		}
-		if got := eng.DeepSeek41ReasoningEffortText(mode); got != "" {
-			t.Errorf("V4.1 effort for %d = %q, want none", mode, got)
-		}
+	}
+	low := eng.DeepSeek41ReasoningEffortText(ThinkLow)
+	if !strings.HasPrefix(low, "Reasoning Effort: 50 (") || low != eng.DeepSeek41ReasoningEffortText(ThinkLevel(50)) {
+		t.Errorf("V4.1 low effort = %q, want the numeric level 50 instruction", low)
+	}
+	if got := eng.DeepSeek41ReasoningEffortText(ThinkMedium); got != "" {
+		t.Errorf("V4.1 medium effort = %q, want empty", got)
 	}
 	if got := lib.raw.ds4ThinkModeName(ThinkLow); got != "low" {
 		t.Errorf("name of ThinkLow = %q, want low", got)

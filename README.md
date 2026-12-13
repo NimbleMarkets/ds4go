@@ -190,6 +190,14 @@ vision and MTP. The 38.15 GiB BF16 n-gram table stays on disk by default.
 Use `--ngrams-in-ram` to preload it. For an older text-only file, repeat the
 download on a private, unlinked copy to fetch just the missing encoder bytes.
 
+To enable the embedded predictor in ds4go, run
+`ds4go prompt -m qwen4-35b-q4k --mtp-timing -p "Explain how a trie works."`
+This also prints acceptance and timing counters. The upstream CLI calls its
+enable flag `--mtp`. In ds4go, `--mtp PATH` selects an external support GGUF.
+Go callers can enable the embedded predictor quietly with
+`EngineOptions.GLMMTP = true`. Qwen4-35B automatically uses exact sampling
+when MTP is enabled at positive temperature.
+
 `ds4go serve -m qwen4-35b-q4k` advertises `qwen4-35b-a3b`, its `-chat`
 alias for direct answers, and its `-reasoner` alias. Thinking mode defaults
 to temperature 1, top-p 0.95 and presence penalty 0. Direct answers use
