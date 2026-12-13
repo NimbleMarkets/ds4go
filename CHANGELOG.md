@@ -2,7 +2,7 @@
 
 NOTE: This currently needs a patched `ds4` to make a shared library and route logging and aborts; we also embed the `.metal` files.   See https://github.com/NimbleMarkets/ds4/tree/nm-shared
 
-## Unreleased
+## v0.13.0 (2026-12-13)
 
 Compatible with libds4 **v0.11.20261210**. Upgrade ds4go when upgrading
 libds4 from v0.10 to v0.11. The native engine options struct kept its size,
