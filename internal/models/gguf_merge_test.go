@@ -208,19 +208,51 @@ func TestDownloadGGUFShards(t *testing.T) {
 	}
 }
 func TestMXFP4Catalog(t *testing.T) {
-	m, ok := Lookup("v41-mxfp4-1017")
-	if !ok || !m.MergeGGUF || m.MergedBytes != 501609136128 || len(m.Parts) != 9 || !m.DeepSeek41 || m.Encoder != "v41-vision" {
-		t.Fatalf("bad MXFP4 entry: %+v", m)
-	}
-	var total int64
-	for _, p := range m.Parts {
-		if len(p.SHA256) != 64 || p.Bytes <= 0 {
-			t.Fatal("missing shard identity")
+	for _, tc := range []struct {
+		alias      string
+		file       string
+		sha        string
+		firstBytes int64
+		firstSHA   string
+		ninthSHA   string
+	}{
+		{
+			alias:      "v41-mxfp4-1017",
+			file:       "DeepSeek-V4.1-Flash-1017-MXFP4-experts.gguf",
+			sha:        "79608a69cd5bb919d8140c37105edc3a33419692d4e6caf4e68c901e4b359141",
+			firstBytes: 49353784544,
+			firstSHA:   "636918b09de6253bf41af29f06aac3ceeda220e46379d8a2058ef92c4e433ed8",
+			ninthSHA:   "b9832b355288c005da6ef444d02424464dd27f6ebdefeadbec2244264eb65285",
+		},
+		{
+			alias:      "v41-mxfp4-1214",
+			file:       "DeepSeek-V4.1-Flash-1214-MXFP4-experts.gguf",
+			sha:        "07a977bdf3306897096716567312682c7fa89a4592b65e292c78a4dce2b08a0e",
+			firstBytes: 49353784352,
+			firstSHA:   "1eefdc99f71994d1b45ac300e8e882aa026fb01bf74d0964ff4e5c0248d258e1",
+			ninthSHA:   "80f47e952b96c8e62f8c7baeac35f292fc1c506a4775d259c82ec2e6b43c03c5",
+		},
+	} {
+		m, ok := Lookup(tc.alias)
+		if !ok || !m.MergeGGUF || m.MergedBytes != 501609136128 || len(m.Parts) != 9 || !m.DeepSeek41 || !m.Vision || m.Encoder != "v41-vision" {
+			t.Fatalf("%s: bad MXFP4 entry: %+v", tc.alias, m)
 		}
-		total += p.Bytes
-	}
-	if splitDownloadBytes(m) != total+m.MergedBytes {
-		t.Fatal("disk budget omits shards or output")
+		if m.FileName != tc.file || m.SHA256 != tc.sha {
+			t.Fatalf("%s: FileName=%q SHA256=%q, want %q / %q", tc.alias, m.FileName, m.SHA256, tc.file, tc.sha)
+		}
+		if m.Parts[0].Bytes != tc.firstBytes || m.Parts[0].SHA256 != tc.firstSHA || m.Parts[8].SHA256 != tc.ninthSHA {
+			t.Fatalf("%s: shard endpoints mismatch: first=%+v ninth=%+v", tc.alias, m.Parts[0], m.Parts[8])
+		}
+		var total int64
+		for _, p := range m.Parts {
+			if len(p.SHA256) != 64 || p.Bytes <= 0 {
+				t.Fatalf("%s: missing shard identity: %+v", tc.alias, p)
+			}
+			total += p.Bytes
+		}
+		if splitDownloadBytes(m) != total+m.MergedBytes {
+			t.Fatalf("%s: disk budget omits shards or output", tc.alias)
+		}
 	}
 }
 

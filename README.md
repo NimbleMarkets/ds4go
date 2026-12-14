@@ -162,26 +162,27 @@ seconds-based fields.
 after another, checking the combined size against free space before the
 first byte moves.
 
-DeepSeek V4.1 Flash (`v41-q2-0912`, `v41-q2-1017`, `v41-q4`, `v41-mxfp4-1017`, encoder `v41-vision`) is a separate
+DeepSeek V4.1 Flash (`v41-q2-0912`, `v41-q2-1017`, `v41-q2-1214`, `v41-q4`, `v41-mxfp4-1017`, `v41-mxfp4-1214`, encoder `v41-vision`) is a separate
 model family: Metal upstream, with text inference on CUDA and ROCm; its own
 DSpark drafter (a separate V4.1 support GGUF built with upstream's conversion
 tools, passed as `--mtp` with `--dspark`; the V4 Flash drafter is rejected,
 so `--mtp` has no default for V4.1); and thinking as a numeric reasoning
-effort. Q2 aliases carry their checkpoint date: `v41-q2-1017` is upstream's
-refreshed Q2 (its current `ds41f-q2`), `v41-q2-0912` the original file
-(formerly `v41-q2`). `--think-level 25` (or `/think 25` in chat) sets
+effort. Q2 and MXFP4 aliases carry their checkpoint date: `v41-q2-1214` and
+`v41-mxfp4-1214` are upstream's current `ds41f-q2` and `ds41f-mxfp4`
+(`v41-q2-1017`, `v41-mxfp4-1017`, and `v41-q2-0912` remain in the catalog so
+existing installs stay recognized). `--think-level 25` (or `/think 25` in chat) sets
 1 to 100, 0 disables thinking, `--think` is 75 and `--think-max` 100. Q2 runs
-on one 128 GB Mac with `--ssd-streaming`; Q4 is published in two parts that
+on one 128 GB Mac or DGX Spark with `--ssd-streaming`; Q4 is published in two parts that
 `model download` fetches, joins, and verifies (allow 37 GiB extra while
 joining). GLM 5.3 Flash FP8 is `glm53-fp8`. V4.1 speaks a spaced DSML
 dialect for tool calls; `ToolSyntax` picks it automatically, so tool loops
 need no changes.
 
 The V4.1 MXFP4 checkpoint can be installed with
-`ds4go model download v41-mxfp4-1017`. Its nine GGUF shards are verified and
+`ds4go model download v41-mxfp4-1214`. Its nine GGUF shards are verified and
 merged into a single file with 16 KiB tensor alignment. Downloads and merging
 can resume; source shards are retained. Allow about **935 GiB** for shards plus
-the merged model. `ds4go model download v41-mxfp4-1017 --dry-run` shows the
+the merged model. `ds4go model download v41-mxfp4-1214 --dry-run` shows the
 sources and disk budget before downloading.
 
 Qwen4-35B-A3B runs on Metal, CUDA, and ROCm with libds4 v0.11. Download

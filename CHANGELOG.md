@@ -2,6 +2,15 @@
 
 NOTE: This currently needs a patched `ds4` to make a shared library and route logging and aborts; we also embed the `.metal` files.   See https://github.com/NimbleMarkets/ds4/tree/nm-shared
 
+## Unreleased
+
+* Add `v41-q2-1214` and `v41-mxfp4-1214` for the December 14 DeepSeek V4.1
+  Flash calibrated Q2 and nine-shard MXFP4 checkpoints (upstream's current
+  `ds41f-q2` and `ds41f-mxfp4`). Keep the `1017` and `0912` entries so
+  existing installs and retained shards remain recognized.
+* Upstream sync at nm-shared `4760fc9` (upstream `9954874`): no `ds4.h` or
+  ABI changes.
+
 ## v0.13.0 (2026-12-13)
 
 Compatible with libds4 **v0.11.20261210**. Upgrade ds4go when upgrading

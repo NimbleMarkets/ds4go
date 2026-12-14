@@ -40,12 +40,14 @@ func TestPublicModelCatalogFreshInstall(t *testing.T) {
 		t.Fatalf("missing display metadata: %+v", vision)
 	}
 	for alias, want := range map[string]string{
-		"q2-imatrix":    "deepseek-v4-flash",
-		"q2-q4-imatrix": "deepseek-v4-flash",
-		"vision-q2":     "deepseek-flash-vision",
-		"glm53-q2":      "glm-5.3-flash",
-		"glm53-full-q2": "glm-5.3",
-		"v41-q2-0912":   "deepseek-v4.1-flash",
+		"q2-imatrix":     "deepseek-v4-flash",
+		"q2-q4-imatrix":  "deepseek-v4-flash",
+		"vision-q2":      "deepseek-flash-vision",
+		"glm53-q2":       "glm-5.3-flash",
+		"glm53-full-q2":  "glm-5.3",
+		"v41-q2-0912":    "deepseek-v4.1-flash",
+		"v41-q2-1214":    "deepseek-v4.1-flash",
+		"v41-mxfp4-1214": "deepseek-v4.1-flash",
 	} {
 		if got := entries[alias].Family; got != want {
 			t.Errorf("%s: Family = %q, want %q", alias, got, want)
