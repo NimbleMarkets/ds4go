@@ -75,6 +75,13 @@ func RenderToolsSection(tools []Tool) (string, error) {
 // markup syntax. GLM renders a "# Tools" block with <tools> schemas instead of
 // DSML's "## Tools" section.
 func RenderToolsSectionSyntax(syntax Syntax, tools []Tool) (string, error) {
+	if syntax == SyntaxMistral5 && len(tools) > 0 {
+		schemas, err := MistralToolSchemas(tools)
+		if err != nil {
+			return "", err
+		}
+		return "[AVAILABLE_TOOLS]" + schemas + "[/AVAILABLE_TOOLS]", nil
+	}
 	if syntax == SyntaxGLM {
 		return renderGLMToolsSection(tools)
 	}
@@ -152,6 +159,9 @@ func RenderToolCalls(calls []ToolCall) (string, error) {
 // RenderToolCallsSyntax is [RenderToolCalls] for an explicit tool-call markup
 // syntax. GLM renders adjacent "<tool_call>" elements with no wrapper block.
 func RenderToolCallsSyntax(syntax Syntax, calls []ToolCall) (string, error) {
+	if syntax == SyntaxMistral5 {
+		return renderMistralCalls(calls)
+	}
 	if syntax == SyntaxGLM {
 		return renderGLMToolCalls(calls)
 	}
@@ -380,6 +390,10 @@ func ToolSyntaxErrorMessage(detail string) string {
 // tool-call markup syntax. The GLM form carries ds4's agent_glm_syntax_reminder
 // so the model sees the grammar it is expected to emit.
 func ToolSyntaxErrorMessageSyntax(syntax Syntax, detail string) string {
+	if syntax == SyntaxMistral5 {
+		return "Tool error: invalid Mistral tool call: " + detail + "\nUse [TOOL_CALLS]name[ARGS]{...} with a JSON object."
+	}
+
 	var b strings.Builder
 	if syntax == SyntaxGLM {
 		b.WriteString("Tool error: invalid GLM tool call")

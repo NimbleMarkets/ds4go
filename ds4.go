@@ -265,13 +265,13 @@ func DiscardLogs() error {
 
 // externalMTPUnsupported reports whether the catalog model at modelPath
 // (by file name, or through the active-model link) is a family that takes
-// no external MTP support model: libds4 rejects one for GLM and Qwen3.8,
+// no external MTP support model: libds4 rejects one for GLM, Qwen and Mistral 5,
 // whose predictors are embedded in the base GGUF. This is the CLI's --mtp
 // policy applied at the root API. DeepSeek V4.1 is not such a family: it
 // takes its own DSpark drafter through MTPPath (see ApplyMTPDefaults).
 func externalMTPUnsupported(modelPath string) bool {
 	model, ok := models.ModelForPath(modelPath)
-	return ok && (model.GLM || model.Qwen)
+	return ok && (model.GLM || model.Qwen || model.Mistral5)
 }
 
 // noDefaultMTP reports whether the catalog model at modelPath must never
@@ -320,9 +320,9 @@ func defaultCallbackLibrary(load bool) (*ds4api.Library, error) {
 }
 
 // ApplyMTPDefaults populates MTPPath, MTPDraftTokens, and MTPMargin with
-// sensible defaults when an MTP model is installed. GLM models suppress the
-// external MTP path because their optional predictor is embedded in the base
-// GGUF, and Qwen3.8 for the same reason. DeepSeek V4.1 models keep an
+// sensible defaults when an MTP model is installed. GLM, Qwen and Mistral 5 models
+// suppress the external MTP path because their predictors are embedded
+// in the base GGUF. DeepSeek V4.1 models keep an
 // explicit MTPPath (their own DSpark support GGUF) but never receive the
 // installed default, which libds4 rejects for them. A model that pins its
 // own DSpark drafter (see DSparkSupportPath) gets that drafter or none at

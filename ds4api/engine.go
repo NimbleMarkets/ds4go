@@ -820,6 +820,33 @@ func (e *Engine) IsGLM53() bool {
 	return e.lib.raw.ds4EngineIsGLM53(e.ptr)
 }
 
+// IsMistral5 reports whether the loaded model belongs to the Mistral 5 family.
+func (e *Engine) IsMistral5() bool {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	return e != nil && e.ptr != 0 && e.lib.raw.ds4EngineIsMistral5 != nil && e.lib.raw.ds4EngineIsMistral5(e.ptr)
+}
+
+// Mistral5ModelID returns the upstream Mistral model ID, or "" on older libraries.
+func (e *Engine) Mistral5ModelID() string {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	if e == nil || e.ptr == 0 || e.lib.raw.ds4EngineMistral5ModelID == nil {
+		return ""
+	}
+	return e.lib.raw.ds4EngineMistral5ModelID(e.ptr)
+}
+
+// Mistral5Settings returns the settings JSON, or "" if disabled or unavailable.
+func (e *Engine) Mistral5Settings(mode ThinkMode) string {
+	libCallMu.Lock()
+	defer libCallMu.Unlock()
+	if e == nil || e.ptr == 0 || e.lib.raw.ds4Mistral5Settings == nil {
+		return ""
+	}
+	return e.lib.raw.ds4Mistral5Settings(mode)
+}
+
 // IsQwen435B reports whether the loaded model is Qwen4-35B-A3B.
 func (e *Engine) IsQwen435B() bool {
 	libCallMu.Lock()
@@ -872,8 +899,8 @@ func (e *Engine) Qwen4ReasoningEffortText(mode ThinkMode) string {
 // ChatAppendThinkPrefix appends the model family's reasoning-effort prefix
 // for mode (ds4_chat_append_think_prefix): GLM and V4.1 render a system
 // line, V4 renders its max-effort prefix at ThinkMax, and nothing otherwise.
-// Append it after ChatBegin and before the system message, as
-// ds4_encode_chat_prompt does. Older libraries get the same result through
+// Mistral 5 places settings after the system message and tools. Other
+// families take this prefix before the system message. Older libraries use
 // the pre-V4.1 entry points.
 func (e *Engine) ChatAppendThinkPrefix(tokens *Tokens, mode ThinkMode) error {
 	if e.lib.raw.ds4ChatAppendThinkPrefix != nil {

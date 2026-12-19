@@ -216,6 +216,9 @@ func (d *StreamDecoder) Close() ([]StreamEvent, ParsedMessage, error) {
 }
 
 func (d *StreamDecoder) process() []StreamEvent {
+	if d.syntaxMode == SyntaxMistral5 {
+		return d.processMistral()
+	}
 	var events []StreamEvent
 	for {
 		before := len(d.buf)
@@ -957,6 +960,9 @@ func lastAngleTail(buf []byte) []byte {
 // buffered tail, so malformed output, EOS, or the next turn cannot leave a
 // caller stuck in greedy mode.
 func (d *StreamDecoder) WantsGreedySampling() bool {
+	if d.syntaxMode == SyntaxMistral5 {
+		return false
+	}
 	switch d.state {
 	case stateInToolCalls, stateInInvoke, stateInInvokeBody, stateInParameter, stateCheckingToolBlockEnd:
 		return true

@@ -26,7 +26,7 @@ func RepairCompletion(text string) (string, bool) {
 // RepairCompletionSyntax is [RepairCompletion] for an explicit DSML dialect.
 // GLM and Qwen have no wrapper block to repair and are returned unchanged.
 func RepairCompletionSyntax(syntax Syntax, text string) (string, bool) {
-	if isXMLToolSyntax(syntax) {
+	if syntax == SyntaxMistral5 || isXMLToolSyntax(syntax) {
 		return text, false
 	}
 	normalized := normalizeMarkers(text)

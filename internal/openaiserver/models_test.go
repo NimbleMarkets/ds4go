@@ -22,6 +22,7 @@ func TestModelDiscoveryMatchesLoadedEngine(t *testing.T) {
 		{"V4.1", func(c *ds4api.MockControls) { c.SetDeepSeek41(true) }, []string{"deepseek-v4.1-flash"}},
 		{"GLM5.2", func(c *ds4api.MockControls) { c.SetGLM(true) }, []string{"glm-5.2", "glm-5.2-chat", "glm-5.2-reasoner"}},
 		{"GLM5.3", func(c *ds4api.MockControls) { c.SetGLM(true); c.SetGLM53(true) }, []string{"glm-5.3-flash", "glm-5.3-flash-chat", "glm-5.3-flash-reasoner"}},
+		{"Mistral 5", func(c *ds4api.MockControls) { c.SetMistral5("mistral-5-nano") }, []string{"mistral-5-nano", "mistral-5-nano-chat", "mistral-5-nano-reasoner"}},
 		{"Qwen4-35B", func(c *ds4api.MockControls) { c.SetQwen435B(true) }, []string{"qwen4-35b-a3b", "qwen4-35b-a3b-chat", "qwen4-35b-a3b-reasoner"}},
 		{"Qwen", func(c *ds4api.MockControls) { c.SetQwen4(true) }, []string{"qwen3.8-flash-next", "qwen3.8-flash-next-chat", "qwen3.8-flash-next-reasoner"}},
 	} {

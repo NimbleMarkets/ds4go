@@ -210,6 +210,7 @@ func TestDownloadGGUFShards(t *testing.T) {
 func TestMXFP4Catalog(t *testing.T) {
 	for _, tc := range []struct {
 		alias      string
+		encoder    string
 		file       string
 		sha        string
 		firstBytes int64
@@ -218,6 +219,7 @@ func TestMXFP4Catalog(t *testing.T) {
 	}{
 		{
 			alias:      "v41-mxfp4-1017",
+			encoder:    "v41-vision-1017",
 			file:       "DeepSeek-V4.1-Flash-1017-MXFP4-experts.gguf",
 			sha:        "79608a69cd5bb919d8140c37105edc3a33419692d4e6caf4e68c901e4b359141",
 			firstBytes: 49353784544,
@@ -226,6 +228,7 @@ func TestMXFP4Catalog(t *testing.T) {
 		},
 		{
 			alias:      "v41-mxfp4-1214",
+			encoder:    "v41-vision-1214",
 			file:       "DeepSeek-V4.1-Flash-1214-MXFP4-experts.gguf",
 			sha:        "07a977bdf3306897096716567312682c7fa89a4592b65e292c78a4dce2b08a0e",
 			firstBytes: 49353784352,
@@ -234,7 +237,7 @@ func TestMXFP4Catalog(t *testing.T) {
 		},
 	} {
 		m, ok := Lookup(tc.alias)
-		if !ok || !m.MergeGGUF || m.MergedBytes != 501609136128 || len(m.Parts) != 9 || !m.DeepSeek41 || !m.Vision || m.Encoder != "v41-vision" {
+		if !ok || !m.MergeGGUF || m.MergedBytes != 501609136128 || len(m.Parts) != 9 || !m.DeepSeek41 || !m.Vision || m.Encoder != tc.encoder {
 			t.Fatalf("%s: bad MXFP4 entry: %+v", tc.alias, m)
 		}
 		if m.FileName != tc.file || m.SHA256 != tc.sha {

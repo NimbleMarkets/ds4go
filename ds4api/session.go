@@ -501,6 +501,35 @@ func (s *Session) Eval(token int) error {
 	return errorFromBuffer("ds4_session_eval", code, buf)
 }
 
+// CanEvalArgmax reports whether the optimized greedy evaluation path is available.
+func (s *Session) CanEvalArgmax() bool {
+	unlock, err := s.require()
+	if err != nil {
+		return false
+	}
+	defer unlock()
+	return s.lib.raw.ds4SessionCanEvalArgmax != nil && s.lib.raw.ds4SessionEvalArgmax != nil && s.lib.raw.ds4SessionCanEvalArgmax(s.ptr)
+}
+
+// EvalArgmax evaluates token and returns the next greedy token. The optimized
+// path may skip transferring full logits to the host.
+func (s *Session) EvalArgmax(token int) (int, error) {
+	unlock, err := s.require()
+	if err != nil {
+		return -1, err
+	}
+	defer unlock()
+	if s.lib.raw.ds4SessionEvalArgmax == nil {
+		return -1, errors.New("ds4: loaded library lacks ds4_session_eval_argmax")
+	}
+	buf, ptr, n := errorBuffer()
+	next := s.lib.raw.ds4SessionEvalArgmax(s.ptr, int32(token), ptr, n)
+	if next < 0 {
+		return -1, errorFromBuffer("ds4_session_eval_argmax", next, buf)
+	}
+	return int(next), nil
+}
+
 // EvalSpeculativeArgmax calls ds4_session_eval_speculative_argmax.
 func (s *Session) EvalSpeculativeArgmax(firstToken, maxTokens, eosToken int) ([]int, error) {
 	unlock, err := s.require()

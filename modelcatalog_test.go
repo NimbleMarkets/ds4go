@@ -53,7 +53,7 @@ func TestPublicModelCatalogFreshInstall(t *testing.T) {
 			t.Errorf("%s: Family = %q, want %q", alias, got, want)
 		}
 	}
-	for _, alias := range []string{"vision-encoder", "vision-dspark-support", "mtp", "dspark-support", "v41-vision", "glm53-vision"} {
+	for _, alias := range []string{"vision-encoder", "vision-dspark-support", "mtp", "dspark-support", "v41-vision", "v41-vision-1017", "v41-vision-1214", "glm53-vision"} {
 		if m := entries[alias]; m.Alias == "" || m.IsChatModel() {
 			t.Errorf("companion offered as chat model: %q", alias)
 		}
@@ -70,6 +70,12 @@ func TestPublicModelCatalogFreshInstall(t *testing.T) {
 		}
 		if m.Distributed && m.IsChatModel() {
 			t.Errorf("distributed piece offered for standalone chat: %q", m.Alias)
+		}
+		if m.Family == "mistral-5-nano" || m.Family == "mistral-5-flash" {
+			if !m.Mistral5 || !m.Vision || m.Encoder != "" || m.Qwen || m.GLM || !m.IsChatModel() {
+				t.Errorf("Mistral metadata: %+v", m)
+			}
+			continue
 		}
 		if m.Family == "qwen4-35b-a3b" {
 			if !m.Vision || m.Encoder != "" || !m.Qwen {

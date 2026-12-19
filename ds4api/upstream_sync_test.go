@@ -399,3 +399,37 @@ func TestEngineOptionsAcrossNGramLayouts(t *testing.T) {
 		}
 	}
 }
+
+func TestMistralOptionalBindings(t *testing.T) {
+	lib := NewMockLibrary()
+	eng, err := lib.NewEngine(EngineOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	s, err := eng.NewSession(64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	lib.raw.ds4EngineIsMistral5 = nil
+	lib.raw.ds4EngineMistral5ModelID = nil
+	lib.raw.ds4Mistral5Settings = nil
+	if eng.IsMistral5() || eng.Mistral5ModelID() != "" || eng.Mistral5Settings(ThinkHigh) != "" || s.CanEvalArgmax() {
+		t.Fatal("unexpected Mistral support on older library")
+	}
+	if _, err := s.EvalArgmax(10); err == nil {
+		t.Fatal("missing symbol accepted")
+	}
+	lib.raw.ds4SessionCanEvalArgmax = func(uintptr) bool { return true }
+	lib.raw.ds4SessionEvalArgmax = func(_ uintptr, token int32, _ unsafe.Pointer, _ uintptr) int32 { return token - 1 }
+	if !s.CanEvalArgmax() {
+		t.Fatal("optimized path missing")
+	}
+	if next, err := s.EvalArgmax(10); err != nil || next != 9 {
+		t.Fatalf("next = %d, err = %v", next, err)
+	}
+	if _, err := s.EvalArgmax(0); err == nil {
+		t.Fatal("negative return treated as a token")
+	}
+}

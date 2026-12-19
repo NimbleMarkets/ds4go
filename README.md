@@ -14,6 +14,8 @@ large mixture-of-experts models, including
 [*DeepSeek V4 Flash*](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash),
 [*GLM 5.3 Flash*](https://huggingface.co/antirez/glm-5.3-flash-gguf),
 [*GLM 5.2*](https://huggingface.co/antirez/glm-5.2-gguf),
+[*Mistral 5 Nano*](https://huggingface.co/antirez/mistral-5-nano-gguf),
+[*Mistral 5 Flash*](https://huggingface.co/antirez/mistral-5-flash-gguf),
 [*Qwen4-35B-A3B*](https://huggingface.co/antirez/qwen4-35b-a3b-gguf), and
 [*Qwen3.8 Flash Next*](https://huggingface.co/antirez/qwen3.8-flash-next-gguf).
 These models target machines with substantial GPU-accessible memory.
@@ -142,7 +144,7 @@ an entry in your application does not change ds4go's global default.
 ### Vision
 
 DeepSeek Flash Vision-Exp, GLM 5.3 Flash, DeepSeek V4.1 Flash, and Qwen3.8
-Flash Next accept images in conversations. Qwen4-35B-A3B includes its vision encoder in both catalog GGUFs.
+Flash Next accept images in conversations. Qwen4-35B-A3B and Mistral 5 include their vision encoders in every catalog GGUF.
 Download a vision model together with its encoder, then attach an image to a
 prompt:
 
@@ -162,7 +164,15 @@ seconds-based fields.
 after another, checking the combined size against free space before the
 first byte moves.
 
-DeepSeek V4.1 Flash (`v41-q2-0912`, `v41-q2-1017`, `v41-q2-1214`, `v41-q4`, `v41-mxfp4-1017`, `v41-mxfp4-1214`, encoder `v41-vision`) is a separate
+Mistral 5 Nano (95B, 7B active) and Flash (422B, 24B active) require a
+Mistral-capable libds4. Each GGUF includes vision and MTP. On a 64 GB Mac,
+start with `ds4go model download mistral5-nano-balanced`. For Flash on a
+128 GB machine, use `mistral5-flash-balanced` with `--ssd-streaming` and
+an 8192-token context. The server advertises `mistral-5-nano` or
+`mistral-5-flash` with `-chat` and `-reasoner` aliases. Tool calls use
+`dsml.SyntaxMistral5`. See [all seven downloads](MODELS.md).
+
+DeepSeek V4.1 Flash (`v41-q2-0912`, `v41-q2-1017`, `v41-q2-1214`, `v41-q4`, `v41-mxfp4-1017`, `v41-mxfp4-1214`) is a separate
 model family: Metal upstream, with text inference on CUDA and ROCm; its own
 DSpark drafter (a separate V4.1 support GGUF built with upstream's conversion
 tools, passed as `--mtp` with `--dspark`; the V4 Flash drafter is rejected,
@@ -170,7 +180,14 @@ so `--mtp` has no default for V4.1); and thinking as a numeric reasoning
 effort. Q2 and MXFP4 aliases carry their checkpoint date: `v41-q2-1214` and
 `v41-mxfp4-1214` are upstream's current `ds41f-q2` and `ds41f-mxfp4`
 (`v41-q2-1017`, `v41-mxfp4-1017`, and `v41-q2-0912` remain in the catalog so
-existing installs stay recognized). `--think-level 25` (or `/think 25` in chat) sets
+existing installs stay recognized).
+
+V4.1 vision on Metal requires an encoder from the same checkpoint. For an
+existing 1214 installation, run `ds4go model download v41-vision-1214`.
+Use `v41-vision-1017` for 1017 and `v41-vision` for 0912 Q2 or Q4.
+ds4go selects the matching installed encoder automatically.
+
+`--think-level 25` (or `/think 25` in chat) sets
 1 to 100, 0 disables thinking, `--think` is 75 and `--think-max` 100. Q2 runs
 on one 128 GB Mac or DGX Spark with `--ssd-streaming`; Q4 is published in two parts that
 `model download` fetches, joins, and verifies (allow 37 GiB extra while

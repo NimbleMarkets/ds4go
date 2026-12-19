@@ -181,9 +181,9 @@ func TestThinkLevelAndMTPModelFlags(t *testing.T) {
 
 // Qwen3.8's predictor is embedded in the base GGUF, so a Qwen catalog model
 // drops --mtp the way GLM does.
-func TestEngineOptionsSuppressExternalMTPForQwen(t *testing.T) {
+func TestEngineOptionsSuppressExternalMTPForQwenAndMistral(t *testing.T) {
 	const mtp = "/models/deepseek-mtp.gguf"
-	for _, alias := range []string{"qwen38-q2", "qwen38-q4k"} {
+	for _, alias := range []string{"qwen38-q2", "qwen38-q4k", "mistral5-nano-compact", "mistral5-flash-balanced"} {
 		model, ok := models.Lookup(alias)
 		if !ok {
 			t.Fatalf("missing %s catalog entry", alias)

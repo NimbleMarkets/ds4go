@@ -70,6 +70,10 @@ func encodePrompt(engine *ds4.Engine, cfg *cliopts.CLIConfig, promptText string)
 		func() error { return engine.ChatAppendMessage(tokens, "user", promptText) },
 		func() error { return engine.ChatAppendAssistantPrefix(tokens, think) },
 	}
+	// Tekken puts model settings after the system message.
+	if engine.IsMistral5() {
+		steps[1], steps[2] = steps[2], steps[1]
+	}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			tokens.Free()

@@ -40,6 +40,8 @@ func modelIDs(engine *ds4api.Engine) []string {
 	switch {
 	case engine.IsDeepSeek41():
 		return []string{"deepseek-v4.1-flash"}
+	case engine.IsMistral5():
+		return modelVariants(engine.Mistral5ModelID())
 	case engine.IsQwen435B():
 		return modelVariants("qwen4-35b-a3b")
 	case engine.IsQwen4():
@@ -60,6 +62,14 @@ func knownModelAlias(id string) bool {
 	switch id {
 	case "deepseek-v4-flash", "deepseek-v4-pro", "deepseek-v4.1-flash":
 		return true
+	}
+	for _, prefix := range []string{"", "mistral/", "mistralai/"} {
+		for _, base := range []string{"mistral-5-nano", "mistral-5-flash", "mistral-5-mini"} {
+			switch id {
+			case prefix + base, prefix + base + "-chat", prefix + base + "-reasoner", prefix + base + "-no-think", prefix + base + "-nothink":
+				return true
+			}
+		}
 	}
 	for _, family := range []struct{ base, namespace string }{
 		{"qwen4-35b-a3b", "qwen/"}, {"qwen3.8-flash-next", "qwen/"}, {"glm-5.2", "zai/"}, {"glm-5.3-flash", "zai/"},

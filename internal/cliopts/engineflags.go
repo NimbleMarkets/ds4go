@@ -138,8 +138,8 @@ func (c *EngineFlags) engineOptions() (ds4.EngineOptions, error) {
 	model, ok := models.ModelForPath(c.Model)
 	mtpPath := c.MTP
 	switch {
-	case ok && (model.GLM || model.Qwen):
-		// libds4 rejects an external --mtp support model for GLM and Qwen3.8:
+	case ok && (model.GLM || model.Qwen || model.Mistral5):
+		// libds4 rejects an external --mtp support model for GLM, Qwen and Mistral 5:
 		// their next-token predictors are embedded in the base GGUF.
 		mtpPath = ""
 	case ok && model.DeepSeek41 && mtpPath == models.DefaultMTPPath():

@@ -199,6 +199,11 @@ type rawSymbols struct {
 	ds4EngineIsDeepseek41                      func(e uintptr) bool
 	ds4Deepseek41ReasoningEffortText           func(mode ThinkMode) string
 	ds4ChatAppendThinkPrefix                   func(e uintptr, tokens *cTokens, mode ThinkMode)
+	ds4EngineIsMistral5                        func(e uintptr) bool
+	ds4EngineMistral5ModelID                   func(e uintptr) string
+	ds4Mistral5Settings                        func(mode ThinkMode) string
+	ds4SessionCanEvalArgmax                    func(s uintptr) bool
+	ds4SessionEvalArgmax                       func(s uintptr, token int32, err unsafe.Pointer, errLen uintptr) int32
 	ds4EngineIsQwen435B                        func(e uintptr) bool
 	ds4ApplyQwen4SamplingDefaults              func(e uintptr, mode ThinkMode, opts *SamplingOptions)
 	ds4SessionBeginSampling                    func(s uintptr, presencePenalty float32)

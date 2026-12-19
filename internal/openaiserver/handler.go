@@ -235,7 +235,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, protocol string)
 	writeJSON(w, map[string]any{"id": out.ID, "object": "chat.completion", "created": out.Created, "model": out.Model, "choices": []any{map[string]any{"index": 0, "message": out.Message, "finish_reason": out.Finish}}, "usage": out.Usage})
 }
 func defaultModelID(engine *ds4.Engine) string {
-	if engine.IsDeepSeek41() || engine.IsQwen4() || engine.IsGLMDSA() {
+	if engine.IsDeepSeek41() || engine.IsMistral5() || engine.IsQwen4() || engine.IsGLMDSA() {
 		return modelIDs(engine)[0]
 	}
 	if engine.ModelID() == 1 {

@@ -467,7 +467,9 @@ func runChatTurn(engine *ds4.Engine, session *ds4.Session, cfg *cliopts.CLIConfi
 		return err
 	}
 	reply := cliMessage{role: "assistant", content: response.String()}
-	if engine.IsQwen435B() && engine.ThinkModeEnabled(thinkMode) {
+	if engine.IsMistral5() && engine.ThinkModeEnabled(thinkMode) {
+		reply.reasoning, reply.content, _ = strings.Cut(strings.TrimPrefix(reply.content, "[THINK]"), "[/THINK]")
+	} else if engine.IsQwen435B() && engine.ThinkModeEnabled(thinkMode) {
 		reply.reasoning, reply.content, _ = strings.Cut(reply.content, "</think>")
 	}
 	*history = append(*history, reply)

@@ -299,6 +299,11 @@ func (l *Library) register() (err error) {
 		name string
 		fn   any
 	}{
+		{"ds4_engine_is_mistral5", &r.ds4EngineIsMistral5},
+		{"ds4_engine_mistral5_model_id", &r.ds4EngineMistral5ModelID},
+		{"ds4_mistral5_settings", &r.ds4Mistral5Settings},
+		{"ds4_session_can_eval_argmax", &r.ds4SessionCanEvalArgmax},
+		{"ds4_session_eval_argmax", &r.ds4SessionEvalArgmax},
 		{"ds4_apply_qwen4_sampling_defaults", &r.ds4ApplyQwen4SamplingDefaults},
 		{"ds4_session_begin_sampling", &r.ds4SessionBeginSampling},
 		{"ds4_session_note_output", &r.ds4SessionNoteOutput},

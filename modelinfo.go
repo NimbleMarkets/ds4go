@@ -69,6 +69,8 @@ type ModelInfo struct {
 	// ChatML history, reasoning effort as a system-turn instruction, built-in
 	// speculation, and Qwen XML tool calls.
 	Qwen bool
+	// Mistral5 identifies Mistral 5 checkpoints with embedded vision and MTP.
+	Mistral5 bool
 }
 
 // IsChatModel reports whether this is a standalone chat checkpoint rather than
@@ -99,7 +101,7 @@ func ListModels() ([]ModelInfo, error) {
 			Installed: m.Installed, Partial: m.Partial, PartialBytes: m.PartialBytes, Default: m.Default,
 			Legacy: m.Legacy, Optional: m.Optional, Distributed: m.Distributed,
 			DistributedRole: m.DistributedRole, LayerRange: m.LayerRange,
-			Vision: m.Vision, Encoder: m.Encoder, DSpark: m.DSpark, GLM: m.GLM, DeepSeek41: m.DeepSeek41, Qwen: m.Qwen,
+			Vision: m.Vision, Encoder: m.Encoder, DSpark: m.DSpark, GLM: m.GLM, DeepSeek41: m.DeepSeek41, Qwen: m.Qwen, Mistral5: m.Mistral5,
 		})
 	}
 	return result, nil

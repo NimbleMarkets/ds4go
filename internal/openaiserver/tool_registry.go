@@ -21,7 +21,7 @@ func requestRegistry(req chatRequest, replay *dsml.ReplayStore) (*ds4.ToolRegist
 	return registry, nil
 }
 func buildRegistryPrompt(engine *ds4.Engine, images *ds4.ImageEncoder, req chatRequest, think ds4.ThinkMode, registry *ds4.ToolRegistry) (*ds4.Prompt, error) {
-	if engine.IsQwen435B() {
+	if engine.IsQwen435B() || engine.IsMistral5() {
 		// The native protocol includes the client’s original schema fields in wire order.
 		return buildPrompt(engine, images, req, think)
 	}

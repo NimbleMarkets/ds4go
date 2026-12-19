@@ -133,6 +133,7 @@ type MockControls struct {
 	glm53           bool
 	deepseek41      bool
 	qwen4           bool
+	mistral5ID      string
 	qwen435B        bool
 	lastPenalty     float32
 	outputTokens    []int
@@ -305,6 +306,19 @@ func (c *MockControls) SamplingOutput() (float32, []int) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.lastPenalty, append([]int(nil), c.outputTokens...)
+}
+
+// SetMistral5 selects a Mistral 5 model ID, or disables it with an empty ID.
+func (c *MockControls) SetMistral5(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.mistral5ID = id
+}
+
+func (c *MockControls) mistralID() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.mistral5ID
 }
 
 // SetQwen435B selects the Qwen4-35B-A3B mock variant.
@@ -512,13 +526,37 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	// Tokenization & chat helpers.
 	r.ds4TokenizeText = mockTokenizeText
 	r.ds4TokenizeRenderedChat = mockTokenizeText
-	r.ds4ChatBegin = mockChatBegin
+	r.ds4ChatBegin = func(e uintptr, tokens *cTokens) {
+		if ctl.mistralID() != "" {
+			mockTokenizeText(e, "<s>", tokens)
+		}
+	}
 	r.ds4EncodeChatPrompt = mockEncodeChatPrompt
 	r.ds4ChatAppendMaxEffortPrefix = func(e uintptr, tokens *cTokens) {
 		mockTokenizeText(e, "<think_max>", tokens)
 	}
-	r.ds4ChatAppendMessage = mockChatAppendMessage
-	r.ds4ChatAppendAssistantPrefix = func(e uintptr, tokens *cTokens, thinkMode ThinkMode) {}
+	r.ds4ChatAppendMessage = func(e uintptr, tokens *cTokens, role, content string) {
+		if ctl.mistralID() == "" {
+			mockChatAppendMessage(e, tokens, role, content)
+			return
+		}
+		switch role {
+		case "system", "developer":
+			content = "[SYSTEM_PROMPT]" + content + "[/SYSTEM_PROMPT]"
+		case "tool", "function":
+			content = "[TOOL_RESULTS]" + content + "[/TOOL_RESULTS]"
+		case "assistant":
+			content += "</s>"
+		default:
+			content = "[INST]" + content + "[/INST]"
+		}
+		mockTokenizeText(e, content, tokens)
+	}
+	r.ds4ChatAppendAssistantPrefix = func(e uintptr, tokens *cTokens, thinkMode ThinkMode) {
+		if ctl.mistralID() != "" && mockThinkModeEnabled(thinkMode) {
+			mockTokenizeText(e, "[THINK]", tokens)
+		}
+	}
 
 	// Token metadata.
 	r.ds4TokenText = mockTokenText
@@ -530,6 +568,20 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	// thinking-control markers); tests opt into GLM behaviour via MockControls.
 	r.ds4EngineIsGLMDSA = func(e uintptr) bool { return ctl.isGLM() }
 	r.ds4EngineIsDeepseek41 = func(e uintptr) bool { return ctl.isDeepSeek41() }
+	r.ds4EngineIsMistral5 = func(uintptr) bool { return ctl.mistralID() != "" }
+	r.ds4EngineMistral5ModelID = func(uintptr) string { return ctl.mistralID() }
+	r.ds4Mistral5Settings = func(mode ThinkMode) string {
+		if !mockThinkModeEnabled(mode) {
+			return ""
+		}
+		effort := "high"
+		if mode == ThinkLow {
+			effort = "low"
+		} else if mode == ThinkMax {
+			effort = "max"
+		}
+		return `{"reasoning_effort": "` + effort + `"}`
+	}
 	r.ds4EngineIsQwen435B = func(uintptr) bool { return ctl.isQwen435B() }
 	r.ds4EngineIsQwen4 = func(e uintptr) bool { return ctl.isQwen4() }
 	r.ds4EngineIsGLM53 = func(e uintptr) bool { return ctl.isGLM53() }
@@ -571,6 +623,10 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	// Mirrors upstream chat_push_think_prefix: the family picks the form.
 	r.ds4ChatAppendThinkPrefix = func(e uintptr, tokens *cTokens, mode ThinkMode) {
 		switch {
+		case ctl.mistralID() != "":
+			if settings := r.ds4Mistral5Settings(mode); settings != "" {
+				mockTokenizeText(e, "[MODEL_SETTINGS]"+settings+"[/MODEL_SETTINGS]", tokens)
+			}
 		case ctl.isGLM():
 			if effort := r.ds4GLMReasoningEffortText(mode); effort != "" {
 				mockChatAppendMessage(e, tokens, "system", effort)
@@ -1496,8 +1552,6 @@ func mockWordToken(word string) int32 {
 	mockTokenMap[word] = mockTokenNext
 	return mockTokenNext
 }
-
-func mockChatBegin(e uintptr, tokens *cTokens) {}
 
 func mockEncodeChatPrompt(e uintptr, system string, prompt string, thinkMode ThinkMode, out *cTokens) {
 	if thinkMode == ThinkMax {

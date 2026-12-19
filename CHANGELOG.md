@@ -8,8 +8,13 @@ NOTE: This currently needs a patched `ds4` to make a shared library and route lo
   Flash calibrated Q2 and nine-shard MXFP4 checkpoints (upstream's current
   `ds41f-q2` and `ds41f-mxfp4`). Keep the `1017` and `0912` entries so
   existing installs and retained shards remain recognized.
-* Upstream sync at nm-shared `4760fc9` (upstream `9954874`): no `ds4.h` or
-  ABI changes.
+* Pair V4.1 Flash Q2 and MXFP4 with `v41-vision-1214` or `v41-vision-1017`
+  by checkpoint. Keep `v41-vision` for 0912 Q2 and Q4. Upstream now rejects
+  mismatched vision encoders.
+* Add four Mistral 5 Nano and three Flash checkpoints with embedded vision
+  and MTP. Support native chat, reasoning and tool calls.
+* Synced with nm-shared `230ab82` (upstream `3ac9b79`). The five new
+  functions are optional. Struct layouts are unchanged.
 
 ## v0.13.0 (2026-12-13)
 

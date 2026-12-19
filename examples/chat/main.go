@@ -106,12 +106,16 @@ func run(cfg *cliopts.CLIConfig) error {
 }
 
 func buildPrompt(engine *ds4.Engine, system string, history []message, think ds4.ThinkMode) (*ds4.Tokens, error) {
-	if engine.IsQwen435B() {
+	if engine.IsQwen435B() || engine.IsMistral5() {
+		closeThink := "</think>"
+		if engine.IsMistral5() {
+			closeThink = "[/THINK]"
+		}
 		msgs := make([]ds4.ChatMessage, 0, len(history))
 		for _, msg := range history {
 			turn := ds4.ChatMessage{Role: msg.role, Content: msg.content}
 			if msg.role == "assistant" && engine.ThinkModeEnabled(think) {
-				turn.ReasoningContent, turn.Content, _ = strings.Cut(turn.Content, "</think>")
+				turn.ReasoningContent, turn.Content, _ = strings.Cut(turn.Content, closeThink)
 			}
 			msgs = append(msgs, turn)
 		}

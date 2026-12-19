@@ -46,7 +46,7 @@ const (
 // Tool is an OpenAI-style function/tool schema.
 type Tool struct {
 	// RawFunction optionally preserves the original wire schema and member order
-	// for Qwen4-35B prompt tokenization.
+	// for Qwen4-35B and Mistral 5 prompt tokenization.
 	RawFunction json.RawMessage
 	// Name is the tool's callable name. It must not contain a double-quote
 	// character.

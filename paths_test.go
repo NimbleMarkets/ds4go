@@ -361,13 +361,13 @@ func TestDefaultDirFallbackWithoutHome(t *testing.T) {
 	}
 }
 
-func TestQwen35ActiveModelUsesEmbeddedCompanions(t *testing.T) {
+func TestActiveModelUsesEmbeddedCompanions(t *testing.T) {
 	t.Setenv("DS4_DIR", t.TempDir())
 	m := models.NewManager()
 	if err := os.MkdirAll(m.ModelsDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	for _, alias := range []string{"qwen4-35b-q4k", "qwen4-35b-bf16"} {
+	for _, alias := range []string{"qwen4-35b-q4k", "qwen4-35b-bf16", "mistral5-nano-balanced", "mistral5-flash-best"} {
 		entry, _ := models.Lookup(alias)
 		if err := os.WriteFile(filepath.Join(m.ModelsDir, entry.FileName), []byte(alias), 0644); err != nil {
 			t.Fatal(err)

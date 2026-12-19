@@ -311,7 +311,7 @@ func buildPrompt(engine *ds4.Engine, images *ds4.ImageEncoder, req chatRequest, 
 	if err != nil {
 		return nil, clientError{err}
 	}
-	system, history, err := convertModelMessages(req.Messages, engine.IsQwen435B())
+	system, history, err := convertModelMessages(req.Messages, engine.IsQwen435B() || engine.IsMistral5())
 	if err != nil {
 		return nil, clientError{err}
 	}

@@ -46,6 +46,8 @@ const (
 	// SyntaxQwen is Qwen3.8 Flash Next's <tool_call><function=...> markup
 	// (upstream AGENT_TOOL_SYNTAX_QWEN); see qwen.go.
 	SyntaxQwen
+	// SyntaxMistral5 uses Tekken v15 [TOOL_CALLS] and [ARGS] markers.
+	SyntaxMistral5
 )
 
 // isXMLToolSyntax reports the dialects that open a call with a bare
@@ -62,6 +64,8 @@ func (s Syntax) String() string {
 		return "glm"
 	case SyntaxDSML41:
 		return "dsml41"
+	case SyntaxMistral5:
+		return "mistral5"
 	case SyntaxQwen:
 		return "qwen"
 	}

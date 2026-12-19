@@ -104,6 +104,9 @@ func ParseCompletion(text string, thinking bool) (ParsedMessage, error) {
 // syntax. GLM DSA models emit a different grammar from DeepSeek's DSML; see
 // [Syntax].
 func ParseCompletionSyntax(syntax Syntax, text string, thinking bool) (ParsedMessage, error) {
+	if syntax == SyntaxMistral5 {
+		return parseMistral(text, thinking), nil
+	}
 	if syntax == SyntaxGLM {
 		return parseGLMCompletion(text, thinking)
 	}

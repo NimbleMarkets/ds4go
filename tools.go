@@ -368,6 +368,9 @@ func buildChatPrompt(engine *Engine, images *ImageEncoder, system string, tools 
 	if engine == nil {
 		return nil, errors.New("ds4go: nil engine")
 	}
+	if engine.IsMistral5() {
+		return buildMistralPrompt(engine, images, system, tools, history, think)
+	}
 	if engine.IsQwen435B() {
 		return buildQwen35Prompt(engine, images, system, tools, history, think)
 	}
@@ -460,8 +463,11 @@ func buildChatPrompt(engine *Engine, images *ImageEncoder, system string, tools 
 // ToolSyntax reports the tool-call markup grammar an engine's model uses,
 // mirroring upstream ds4's agent_tool_syntax_for_engine: GLM DSA emits its
 // <tool_call> markup, Qwen3.8 its <tool_call><function=...> XML, V4.1 the
-// spaced DSML dialect, and everything else DeepSeek DSML.
+// spaced DSML dialect, Mistral 5 its [TOOL_CALLS] syntax, and other models DeepSeek DSML.
 func ToolSyntax(engine *Engine) dsml.Syntax {
+	if engine.IsMistral5() {
+		return dsml.SyntaxMistral5
+	}
 	if engine != nil && engine.IsGLMDSA() {
 		return dsml.SyntaxGLM
 	}
@@ -1025,7 +1031,7 @@ func renderToolCallsSyntax(syntax dsml.Syntax, calls []ToolCall) (string, error)
 	if len(calls) == 0 {
 		return "", nil
 	}
-	if xmlToolSyntax(syntax) {
+	if xmlToolSyntax(syntax) || syntax == dsml.SyntaxMistral5 {
 		out := make([]dsml.ToolCall, len(calls))
 		for i, c := range calls {
 			out[i] = dsml.ToolCall{Name: c.Name, Arguments: c.Arguments}
