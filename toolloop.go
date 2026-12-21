@@ -20,6 +20,10 @@ var errToolTurnComplete = errors.New("ds4go: tool turn complete")
 // side (upstream ds4's think-tool recovery).
 var errThinkToolRecovery = errors.New("ds4go: tool call inside unclosed thinking")
 
+// ErrTruncatedToolCall means Mistral generation ended without a stop token
+// after starting a group of calls. No call in the group can be executed.
+var ErrTruncatedToolCall = errors.New("ds4go: truncated Mistral tool call group (missing end of turn)")
+
 // streamCompletion runs generate, feeding emitted token text through a
 // dsml.StreamDecoder, and returns the accumulated completion text. Once the
 // decoder reports a closed tool block or an end-of-sentence marker the
@@ -27,7 +31,7 @@ var errThinkToolRecovery = errors.New("ds4go: tool call inside unclosed thinking
 // whitespace and the end-of-sentence marker, so stopping saves the trailing
 // tokens. Further emits are suppressed so tokens already in flight (e.g. an
 // accepted speculative batch) cannot degrade the closed block.
-func streamCompletion(parent context.Context, syntax dsml.Syntax, thinking bool, onEvent func(dsml.StreamEvent), generate func(ctx context.Context, emit func(string), wantGreedy func() bool) error, thinkRecover func() (string, error)) (string, error) {
+func streamCompletion(parent context.Context, syntax dsml.Syntax, thinking bool, onEvent func(dsml.StreamEvent), generate func(ctx context.Context, emit func(string), wantGreedy func() bool, onStop func()) error, thinkRecover func() (string, error)) (string, error) {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -63,10 +67,11 @@ func streamCompletion(parent context.Context, syntax dsml.Syntax, thinking bool,
 		}
 	}
 
+	modelStopped := false
 	for {
 		ctx, cancel := context.WithCancelCause(parent)
 		roundCancel = cancel
-		err := generate(ctx, emit, dec.WantsGreedySampling)
+		err := generate(ctx, emit, dec.WantsGreedySampling, func() { modelStopped = true })
 		cause := context.Cause(ctx)
 		cancel(nil)
 		if err == nil || (errors.Is(cause, errToolTurnComplete) && parent.Err() == nil) {
@@ -91,8 +96,11 @@ func streamCompletion(parent context.Context, syntax dsml.Syntax, thinking bool,
 		}
 		return "", err
 	}
-	events, _, _ := dec.Close()
+	events, msg, _ := dec.CloseWithStop(modelStopped)
 	forward(events)
+	if syntax == dsml.SyntaxMistral5 && !modelStopped && msg.MalformedReason != "" {
+		return text.String(), ErrTruncatedToolCall
+	}
 	return text.String(), nil
 }
 
@@ -117,6 +125,8 @@ type ToolLoop struct {
 	DisableThinkRecovery bool
 	// CompleteFunc overrides the default generator-backed completion path.
 	// When nil, Run uses Generator.GenerateTokens and Engine.TokenText.
+	// For Mistral tool calls, report a model stop via opts.OnStop. A custom
+	// completion without a stop signal cannot commit an adjacent call group.
 	CompleteFunc func(prompt *Tokens, opts GenerateOptions) (string, error)
 	// Images encodes image parts in the history and tool results. When nil,
 	// a history containing images is an error.
@@ -276,8 +286,13 @@ func (l ToolLoop) complete(prompt *Prompt, opts GenerateOptions, onEvent func(ds
 	// control tokens. The loop's think mode governs both, so it wins over
 	// whatever the caller left in GenerateOptions.
 	opts.ThinkMode = l.effectiveThinkMode()
+	syntax := ToolSyntax(l.Engine)
 	if l.CompleteFunc != nil {
-		return l.CompleteFunc(prompt.Tokens, opts)
+		if syntax != dsml.SyntaxMistral5 {
+			return l.CompleteFunc(prompt.Tokens, opts)
+		}
+		// Validate the stop signal for custom Mistral completions too.
+		onEvent = nil
 	}
 	// remaining is the turn's token budget shared across the initial
 	// generation, any think-recovery injection, and resumed generation,
@@ -288,12 +303,25 @@ func (l ToolLoop) complete(prompt *Prompt, opts GenerateOptions, onEvent func(ds
 	}
 	sampleToolSyntax := l.Engine.IsQwen435B()
 	started := false
-	gen := func(ctx context.Context, emit func(string), wantGreedy func() bool) error {
+	gen := func(ctx context.Context, emit func(string), wantGreedy func() bool, onStop func()) error {
 		if remaining <= 0 {
 			return nil
 		}
 		generate := opts
 		generate.Context = ctx
+		generate.OnStop = func() {
+			onStop()
+			if opts.OnStop != nil {
+				opts.OnStop()
+			}
+		}
+		if l.CompleteFunc != nil {
+			text, err := l.CompleteFunc(prompt.Tokens, generate)
+			if err == nil {
+				emit(text)
+			}
+			return err
+		}
 		generate.MaxTokens = remaining
 		generate.SampleControl = func() bool {
 			dsmlGreedy := !sampleToolSyntax && wantGreedy()
@@ -350,5 +378,5 @@ func (l ToolLoop) complete(prompt *Prompt, opts GenerateOptions, onEvent func(ds
 			return inject, nil
 		}
 	}
-	return streamCompletion(opts.Context, ToolSyntax(l.Engine), l.Thinking, onEvent, gen, thinkRecover)
+	return streamCompletion(opts.Context, syntax, l.Thinking, onEvent, gen, thinkRecover)
 }

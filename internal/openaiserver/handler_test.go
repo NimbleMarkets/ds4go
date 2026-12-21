@@ -194,3 +194,59 @@ func TestCancellationDuringFinalStreamFlushDiscardsSession(t *testing.T) {
 		t.Fatalf("next request: %v", err)
 	}
 }
+
+func TestMistralToolGroupRequiresStop(t *testing.T) {
+	const call = `[TOOL_CALLS]delete[ARGS]{"path":"a"}`
+	for _, batch := range []int{0, 2} {
+		lib, ctl := ds4api.NewMockLibraryWithControls()
+		ctl.SetMistral5("mistral-5-nano")
+		engine, err := lib.NewEngine(ds4api.EngineOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(engine.Close)
+		s := newHandler(engine, nil, &cliopts.ServerConfig{EngineFlags: cliopts.EngineFlags{Ctx: 512}, Tokens: 20, BatchedSession: batch})
+		t.Cleanup(s.Close)
+		var req chatRequest
+		if err := json.Unmarshal([]byte(`{"messages":[{"role":"user","content":"go"}],"tools":[{"type":"function","function":{"name":"delete","parameters":{"type":"object"}}}],"temperature":0,"reasoning_effort":"none"}`), &req); err != nil {
+			t.Fatal(err)
+		}
+		p, err := buildPrompt(engine, nil, req, ds4api.ThinkNone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, err := engine.NewSession(512)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := session.SyncTokens(p.Tokens); err != nil {
+			t.Fatal(err)
+		}
+		first := session.Argmax()
+		session.Close()
+		p.Free()
+		ctl.SetTokenText(first, call)
+		ctl.SetStopTokens(first + 1)
+		for _, limit := range []int{1, 2} {
+			req.MaxTokens = limit
+			var out result
+			var content strings.Builder
+			streamed := 0
+			err := s.generate(context.Background(), req, &out, func(d delta) error {
+				content.WriteString(d.Content)
+				streamed += len(d.ToolCalls)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if limit == 1 {
+				if out.Finish != "length" || len(out.Message.ToolCalls) != 0 || streamed != 0 || content.String() != call || out.Message.Content != call {
+					t.Fatalf("batch %d truncated response: %+v, content %q, calls %d", batch, out, content.String(), streamed)
+				}
+			} else if out.Finish != "tool_calls" || len(out.Message.ToolCalls) != 1 || streamed != 1 || content.Len() != 0 {
+				t.Fatalf("batch %d complete response: %+v, content %q, calls %d", batch, out, content.String(), streamed)
+			}
+		}
+	}
+}

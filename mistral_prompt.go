@@ -8,7 +8,7 @@ import (
 )
 
 // Tekken v15 places the tools and model settings outside the system turn.
-// libds4 handles the role delimiters, including EOS after each assistant turn.
+// Assistant history needs separate control and payload tokenization.
 func buildMistralPrompt(engine *Engine, images *ImageEncoder, system string, tools []dsml.Tool, history []ChatMessage, think ThinkMode) (_ *Prompt, err error) {
 	tokens, err := engine.NewTokens(nil)
 	if err != nil {
@@ -77,18 +77,13 @@ func buildMistralPrompt(engine *Engine, images *ImageEncoder, system string, too
 			}
 			continue
 		}
-		content := texts[0]
 		if msg.Role == "assistant" {
-			if msg.ReasoningContent != "" {
-				content = "[THINK]" + msg.ReasoningContent + "[/THINK]" + content
-			}
-			calls, err := renderToolCallsSyntax(dsml.SyntaxMistral5, msg.ToolCalls)
-			if err != nil {
+			if err := appendMistralAssistant(engine, tokens, msg.ReasoningContent, texts[0], msg.ToolCalls); err != nil {
 				return nil, err
 			}
-			content += calls
+			continue
 		}
-		if err := engine.ChatAppendMessage(tokens, msg.Role, content); err != nil {
+		if err := engine.ChatAppendMessage(tokens, msg.Role, texts[0]); err != nil {
 			return nil, err
 		}
 	}
@@ -96,4 +91,36 @@ func buildMistralPrompt(engine *Engine, images *ImageEncoder, system string, too
 		return nil, err
 	}
 	return prompt, nil
+}
+
+// ChatAppendMessage tokenizes an assistant message as rendered markup. Keep
+// quoted control strings in reasoning, replies and JSON literal instead.
+func appendMistralAssistant(engine *Engine, tokens *Tokens, reasoning, content string, calls []ToolCall) error {
+	var err error
+	appendPart := func(text string, control bool) {
+		if err == nil && text != "" {
+			err = engine.AppendTokenized(tokens, text, control)
+		}
+	}
+	if reasoning != "" {
+		appendPart("[THINK]", true)
+		appendPart(reasoning, false)
+		appendPart("[/THINK]", true)
+	}
+	appendPart(content, false)
+	for _, call := range calls {
+		args, callErr := dsml.MistralCallArguments(dsml.ToolCall{Name: call.Name, Arguments: call.Arguments})
+		if callErr != nil {
+			return callErr
+		}
+		appendPart("[TOOL_CALLS]", true)
+		appendPart(call.Name, false)
+		appendPart("[ARGS]", true)
+		appendPart(args, false)
+	}
+	if err != nil {
+		return err
+	}
+	tokens.Push(engine.TokenEOS())
+	return nil
 }

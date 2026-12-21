@@ -140,6 +140,7 @@ type MockControls struct {
 	vision          bool
 	multimodalFail  int // image index at which the mock multimodal append fails; -1 never
 	imatrix         *IMatrixCall
+	tokenText       map[int32]string
 	stops           map[int32]bool
 	thinking        map[int32]bool
 	specArgmaxCall  int
@@ -375,6 +376,16 @@ func (c *MockControls) multimodalAppendFailAt() int {
 	return c.multimodalFail
 }
 
+// SetTokenText overrides the decoded text of a mock token for generation tests.
+func (c *MockControls) SetTokenText(token int, text string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tokenText == nil {
+		c.tokenText = make(map[int32]string)
+	}
+	c.tokenText[int32(token)] = text
+}
+
 // SetStopTokens overrides the token ids the mock reports as generation stops
 // (ds4_token_is_stop) in addition to EOS.  GLM stops on the system, user,
 // assistant, and observation role tokens, so tests use this to exercise
@@ -525,7 +536,14 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 
 	// Tokenization & chat helpers.
 	r.ds4TokenizeText = mockTokenizeText
-	r.ds4TokenizeRenderedChat = mockTokenizeText
+	r.ds4TokenizeRenderedChat = func(e uintptr, text string, out *cTokens) {
+		// Give separately tokenized Tekken controls distinct IDs from literal text.
+		if ctl.mistralID() != "" && strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]") {
+			mockTokensPush(out, mockWordToken("\x00control:"+text))
+			return
+		}
+		mockTokenizeText(e, text, out)
+	}
 	r.ds4ChatBegin = func(e uintptr, tokens *cTokens) {
 		if ctl.mistralID() != "" {
 			mockTokenizeText(e, "<s>", tokens)
@@ -559,7 +577,7 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 	}
 
 	// Token metadata.
-	r.ds4TokenText = mockTokenText
+	r.ds4TokenText = ctl.mockTokenText
 	r.ds4TokenEOS = mockTokenEOS
 	r.ds4TokenUser = func(e uintptr) int32 { return mockUserToken }
 	r.ds4TokenAssistant = func(e uintptr) int32 { return mockAssistantToken }
@@ -1511,8 +1529,13 @@ func mockTokenEOS(e uintptr) int32 {
 	return 1
 }
 
-func mockTokenText(e uintptr, token int32, length *uintptr) unsafe.Pointer {
-	text := fmt.Sprintf("tok%d", token)
+func (c *MockControls) mockTokenText(e uintptr, token int32, length *uintptr) unsafe.Pointer {
+	c.mu.RLock()
+	text, ok := c.tokenText[token]
+	c.mu.RUnlock()
+	if !ok {
+		text = fmt.Sprintf("tok%d", token)
+	}
 	*length = uintptr(len(text))
 	ptr := cMalloc(*length + 1)
 	if ptr == nil {

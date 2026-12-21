@@ -178,12 +178,23 @@ func (d *StreamDecoder) Write(chunk string) []StreamEvent {
 	return d.process()
 }
 
-// Close finalizes the stream and returns any trailing events plus the fully
-// assembled ParsedMessage (identical to what ParseCompletion would return for
-// the concatenated input).
+// Close finalizes the stream and returns trailing events and the assembled
+// message. Mistral tool calls require an explicit </s> here. When generation
+// consumes the stop token, use CloseWithStop to report it separately.
 func (d *StreamDecoder) Close() ([]StreamEvent, ParsedMessage, error) {
+	return d.CloseWithStop(d.syntaxMode != SyntaxMistral5 || bytes.HasSuffix(d.fullText, []byte("</s>")))
+}
+
+// CloseWithStop finalizes a generated stream. Pass true only when the model
+// stopped normally. Mistral's adjacent calls form one group committed by a
+// stop token, so a limit or interruption leaves the whole suffix as text.
+// Other syntaxes have their own closing markers and ignore modelStopped.
+func (d *StreamDecoder) CloseWithStop(modelStopped bool) ([]StreamEvent, ParsedMessage, error) {
 	d.finalPass = true
 	events := d.process()
+	if d.syntaxMode == SyntaxMistral5 {
+		return d.closeMistral(events, modelStopped)
+	}
 
 	// Flush any remaining buffer based on current state.
 	switch d.state {

@@ -366,7 +366,10 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 	opts.ThinkMode = think
 	opts = opts.ResolveSampling(s.engine)
 	opts.MaxTokens = limit
-	decoder := dsml.NewStreamDecoderSyntax(ds4.ToolSyntax(s.engine), s.engine.ThinkModeEnabled(think))
+	syntax := ds4.ToolSyntax(s.engine)
+	decoder := dsml.NewStreamDecoderSyntax(syntax, s.engine.ThinkModeEnabled(think))
+	modelStopped := false
+	opts.OnStop = func() { modelStopped = true }
 	opts.SampleControl = decoder.WantsGreedySampling
 	if req.RawPrompt != nil || qwen35 {
 		opts.SampleControl = nil
@@ -451,6 +454,7 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 					break
 				}
 				if !req.IgnoreEOS && s.engine.TokenIsStopForThinkMode(token, think) {
+					modelStopped = true
 					break
 				}
 				if s.batcher != nil {
@@ -482,7 +486,8 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 		return err
 	}
 	feed(filter.close())
-	tail, _, parseErr := decoder.Close()
+	acceptCalls := modelStopped && !filter.stopped && len(req.Tools) > 0
+	tail, parsed, parseErr := decoder.CloseWithStop(acceptCalls)
 	if parseErr != nil {
 		return parseErr
 	}
@@ -494,6 +499,9 @@ func (s *server) generate(ctx context.Context, req chatRequest, out *result, emi
 	err = nil
 	if req.RawPrompt != nil {
 		out.Message = chatMessage{Role: "assistant", Content: text.String()}
+	} else if syntax == dsml.SyntaxMistral5 && !acceptCalls {
+		// Do not reparse a truncated group as a complete set of tool calls.
+		out.Message = chatMessage{Role: "assistant", Content: parsed.Content, ReasoningContent: parsed.ReasoningContent}
 	} else {
 		out.Message, err = parseRegistryMessage(s.engine, registry, text.String(), think)
 	}

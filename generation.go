@@ -46,6 +46,9 @@ type GenerateOptions struct {
 	ExcludeToken int
 	// OnToken streams generated tokens. Returning normally continues generation.
 	OnToken ds4api.TokenEmitFunc
+	// OnStop runs when generation consumes a model stop token with StopOnEOS
+	// enabled. That token is excluded from OnToken and the returned slice.
+	OnStop func()
 	// Context, when non-nil, can be cancelled to stop generation gracefully
 	// before the next token is sampled.
 	Context context.Context
@@ -190,7 +193,13 @@ func (g Generator) generateReply(opts GenerateOptions, begin bool) ([]int, error
 	if opts.StopOnEOS && g.Engine != nil {
 		eos = g.Engine.TokenEOS()
 		isStop = func(token int) bool {
-			return g.Engine.TokenIsStopForThinkMode(token, opts.ThinkMode)
+			if !g.Engine.TokenIsStopForThinkMode(token, opts.ThinkMode) {
+				return false
+			}
+			if opts.OnStop != nil {
+				opts.OnStop()
+			}
+			return true
 		}
 	}
 	opts = opts.ResolveSampling(g.Engine)

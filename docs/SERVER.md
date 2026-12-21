@@ -85,6 +85,10 @@ Qwen, GLM and Mistral 5 `-chat`, `-no-think`, and `-nothink` aliases disable thi
 ## Tools, replay, and images
 
 Clients execute tools and send the results back with conversation history.
+Mistral 5 can emit multiple adjacent tool calls. The server waits for a model
+stop token before returning any of them. If a token limit cuts off the turn,
+the response keeps the raw text and reports `finish_reason: "length"` even
+when the last JSON object looks complete.
 Tool choice supports `auto` and `none` (Messages uses objects with those `type`
 values). GLM/Qwen argument conversion uses the supplied JSON schema.
 

@@ -28,15 +28,28 @@ func validMistralName(name string) bool {
 	return name != "" && !strings.ContainsAny(name, "[ \t\r\n\v\f")
 }
 
+// MistralCallArguments validates a replayed call and formats its argument
+// object for Tekken. Tokenize the result and the name as ordinary text.
+func MistralCallArguments(call ToolCall) (string, error) {
+	args := strings.TrimSpace(call.Arguments)
+	if args == "" {
+		args = "{}"
+	}
+	if !validMistralName(call.Name) || args[0] != '{' || !json.Valid([]byte(args)) {
+		return "", fmt.Errorf("dsml: invalid Mistral call %q or arguments", call.Name)
+	}
+	if formatted, ok := canonicalJSON(args); ok {
+		return formatted, nil
+	}
+	return args, nil
+}
+
 func renderMistralCalls(calls []ToolCall) (string, error) {
 	var b strings.Builder
 	for _, call := range calls {
-		args := strings.TrimSpace(call.Arguments)
-		if args == "" {
-			args = "{}"
-		}
-		if !validMistralName(call.Name) || args[0] != '{' || !json.Valid([]byte(args)) {
-			return "", fmt.Errorf("dsml: invalid Mistral call %q or arguments", call.Name)
+		args, err := MistralCallArguments(call)
+		if err != nil {
+			return "", err
 		}
 		b.WriteString(mistralCall + call.Name + "[ARGS]" + args)
 	}
@@ -68,7 +81,7 @@ func mistralCalls(text string) ([]ToolCall, bool) {
 	return calls, true
 }
 
-func parseMistral(text string, thinking bool) ParsedMessage {
+func parseMistral(text string, thinking, modelStopped bool) ParsedMessage {
 	msg := ParsedMessage{Role: "assistant"}
 	// An EOS before the first call ends the reply. Inside a call the JSON
 	// decoder owns the argument bytes, including any literal EOS text.
@@ -88,7 +101,9 @@ func parseMistral(text string, thinking bool) ParsedMessage {
 	}
 	msg.Content = body
 	if i := strings.Index(body, mistralCall); i >= 0 {
-		if calls, ok := mistralCalls(body[i:]); ok {
+		if !modelStopped {
+			msg.MalformedReason = "missing end of turn after Mistral tool call"
+		} else if calls, ok := mistralCalls(body[i:]); ok {
 			msg.Content = body[:i]
 			msg.ToolCalls = calls
 		} else {
@@ -141,17 +156,16 @@ func (d *StreamDecoder) processMistral() (events []StreamEvent) {
 			return events
 		}
 	}
-	if !d.finalPass && !bytes.HasSuffix(d.buf, []byte("</s>")) {
-		return events
-	}
-	calls, ok := mistralCalls(strings.TrimSuffix(string(d.buf), "</s>"))
-	if !ok && !d.finalPass {
-		return events
-	}
-	if !ok {
+	// Only the generator can distinguish a stop token from literal EOS text.
+	return events
+}
+
+func (d *StreamDecoder) closeMistral(events []StreamEvent, modelStopped bool) ([]StreamEvent, ParsedMessage, error) {
+	msg := parseMistral(string(d.fullText), d.thinking, modelStopped)
+	if d.state == stateInToolCalls && len(msg.ToolCalls) == 0 {
 		d.emitContent(&events, strings.TrimSuffix(string(d.buf), "</s>"))
 	}
-	for i, c := range calls {
+	for i, c := range msg.ToolCalls {
 		events = append(events,
 			StreamEvent{Type: EventToolCallStart, Index: i, Name: c.Name},
 			StreamEvent{Type: EventToolCallArgumentsDelta, Index: i, Delta: c.Arguments},
@@ -160,7 +174,7 @@ func (d *StreamDecoder) processMistral() (events []StreamEvent) {
 	}
 	d.buf = nil
 	d.state = stateDone
-	return events
+	return events, msg, nil
 }
 
 // Hold only a partial marker across writes.

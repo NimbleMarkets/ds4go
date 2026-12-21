@@ -7,6 +7,7 @@ import (
 
 func TestMistralCalls(t *testing.T) {
 	const calls = `[TOOL_CALLS]read[ARGS]{"path":"[TOOL_CALLS]","nested":{"x":"</s>"}}[TOOL_CALLS]list[ARGS]{}`
+	const replay = `[TOOL_CALLS]read[ARGS]{"path": "[TOOL_CALLS]", "nested": {"x": "</s>"}}[TOOL_CALLS]list[ARGS]{}`
 	for _, prefix := range []string{"", "[THINK]"} {
 		text := prefix + "plan[/THINK]ok" + calls + "</s>"
 		for split := 0; split <= len(text); split++ {
@@ -16,6 +17,9 @@ func TestMistralCalls(t *testing.T) {
 			tail, msg, err := d.Close()
 			if err != nil || msg.Content != "ok" || msg.ReasoningContent != "plan" || len(msg.ToolCalls) != 2 {
 				t.Fatalf("split %d: %+v %v", split, msg, err)
+			}
+			if msg.ToolCalls[0].Arguments != `{"path":"[TOOL_CALLS]","nested":{"x":"</s>"}}` {
+				t.Fatal("sampled arguments changed")
 			}
 			var reasoning, content string
 			count := 0
@@ -35,7 +39,7 @@ func TestMistralCalls(t *testing.T) {
 			if count != 2 || reasoning != "plan" || content != "ok" {
 				t.Fatalf("split %d: %q %q %d", split, reasoning, content, count)
 			}
-			if got, err := RenderToolCallsSyntax(SyntaxMistral5, msg.ToolCalls); err != nil || got != calls {
+			if got, err := RenderToolCallsSyntax(SyntaxMistral5, msg.ToolCalls); err != nil || got != replay {
 				t.Fatalf("replay %q: %v", got, err)
 			}
 		}
@@ -48,7 +52,7 @@ func TestMistralMalformedSuffix(t *testing.T) {
 		for _, c := range bad {
 			events = append(events, d.Write(string(c))...)
 		}
-		tail, msg, err := d.Close()
+		tail, msg, err := d.CloseWithStop(true)
 		if err != nil || len(msg.ToolCalls) != 0 || msg.Content != bad || msg.MalformedReason == "" {
 			t.Fatalf("parsed %+v %v", msg, err)
 		}
@@ -77,6 +81,33 @@ func TestMistralOnlyCallsAfterReasoningAndBeforeEOS(t *testing.T) {
 			if event.Type != EventContentDelta && event.Type != EventReasoningDelta {
 				t.Fatalf("unexpected event %+v", event)
 			}
+		}
+	}
+}
+
+func TestMistralCallGroupRequiresModelStop(t *testing.T) {
+	const calls = `[TOOL_CALLS]delete[ARGS]{"path":"a"}`
+	standalone := NewStreamDecoderSyntax(SyntaxMistral5, false)
+	standalone.Write(calls)
+	if events, msg, err := standalone.Close(); err != nil || msg.MalformedReason == "" || len(msg.ToolCalls) != 0 || len(events) != 1 || events[0].Type != EventContentDelta {
+		t.Fatalf("missing end marker: %+v %+v %v", msg, events, err)
+	}
+	for _, stopped := range []bool{false, true} {
+		d := NewStreamDecoderSyntax(SyntaxMistral5, false)
+		events := d.Write("reply" + calls)
+		if len(events) != 1 || events[0].Type != EventContentDelta || events[0].Delta != "reply" {
+			t.Fatalf("premature events: %+v", events)
+		}
+		tail, msg, err := d.CloseWithStop(stopped)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stopped {
+			if len(msg.ToolCalls) != 1 || len(tail) != 3 || tail[2].Type != EventToolCallEnd {
+				t.Fatalf("complete: %+v %+v", msg, tail)
+			}
+		} else if len(msg.ToolCalls) != 0 || msg.MalformedReason == "" || msg.Content != "reply"+calls || len(tail) != 1 || tail[0].Type != EventContentDelta || tail[0].Delta != calls {
+			t.Fatalf("truncated: %+v %+v", msg, tail)
 		}
 	}
 }

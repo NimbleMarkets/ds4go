@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/NimbleMarkets/ds4go/ds4api"
 	"github.com/NimbleMarkets/ds4go/dsml"
 )
 
@@ -93,7 +94,7 @@ func TestStreamCompletionStopsAtToolBlockClose(t *testing.T) {
 	fed := 0
 	text, err := streamCompletion(context.Background(), dsml.SyntaxDSML, false,
 		func(ev dsml.StreamEvent) { events = append(events, ev) },
-		func(ctx context.Context, emit func(string), _ func() bool) error {
+		func(ctx context.Context, emit func(string), _ func() bool, _ func()) error {
 			// Mirrors Generator.Continue: check the context before each
 			// token, return its error when cancelled.
 			for _, p := range append(append([]string(nil), blockParts...), junkParts...) {
@@ -142,7 +143,7 @@ func TestStreamCompletionPlainContent(t *testing.T) {
 				deltas = append(deltas, ev.Delta)
 			}
 		},
-		func(ctx context.Context, emit func(string), _ func() bool) error {
+		func(ctx context.Context, emit func(string), _ func() bool, _ func()) error {
 			emit("hello ")
 			emit("world")
 			return nil
@@ -165,7 +166,7 @@ func TestStreamCompletionPlainContent(t *testing.T) {
 func TestStreamCompletionPropagatesUserCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	_, err := streamCompletion(ctx, dsml.SyntaxDSML, false, nil,
-		func(genCtx context.Context, emit func(string), _ func() bool) error {
+		func(genCtx context.Context, emit func(string), _ func() bool, _ func()) error {
 			emit("partial")
 			cancel()
 			return genCtx.Err()
@@ -178,7 +179,7 @@ func TestStreamCompletionPropagatesUserCancellation(t *testing.T) {
 func TestStreamCompletionPropagatesGenerationError(t *testing.T) {
 	boom := errors.New("boom")
 	_, err := streamCompletion(context.Background(), dsml.SyntaxDSML, false, nil,
-		func(ctx context.Context, emit func(string), _ func() bool) error {
+		func(ctx context.Context, emit func(string), _ func() bool, _ func()) error {
 			return boom
 		}, nil)
 	if !errors.Is(err, boom) {
@@ -399,7 +400,7 @@ func TestStreamCompletionRecoversToolCallInUnclosedThink(t *testing.T) {
 		recovered++
 		return "</think>\n\n", nil
 	}
-	gen := func(ctx context.Context, emit func(string), _ func() bool) error {
+	gen := func(ctx context.Context, emit func(string), _ func() bool, _ func()) error {
 		if phase == 0 {
 			phase = 1
 			for _, p := range []string{"<think>", "I will call the tool ", "\n\n<｜DSML｜tool_calls>", "never reached"} {
@@ -441,7 +442,7 @@ func TestStreamCompletionRecoversToolCallInUnclosedThink(t *testing.T) {
 }
 
 func TestStreamCompletionNoRecoveryWithoutCallback(t *testing.T) {
-	gen := func(ctx context.Context, emit func(string), _ func() bool) error {
+	gen := func(ctx context.Context, emit func(string), _ func() bool, _ func()) error {
 		for _, p := range []string{"<think>", "thinking ", "\n\n<｜DSML｜tool_calls>", " more thinking"} {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -487,7 +488,7 @@ func TestStreamCompletionThreadsGreedyPredicate(t *testing.T) {
 	// the live decoder state and flips on inside DSML grammar.
 	full := "answer\n\n<｜DSML｜invoke name=\"x\">\n</｜DSML｜invoke><｜end▁of▁sentence｜>"
 	var sawGreedy, sawNonGreedy bool
-	gen := func(ctx context.Context, emit func(string), wantGreedy func() bool) error {
+	gen := func(ctx context.Context, emit func(string), wantGreedy func() bool, _ func()) error {
 		for _, r := range full {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -559,5 +560,57 @@ func TestCompleteTurnStreamsViaDecoder(t *testing.T) {
 	}
 	if joined := strings.Join(deltas, ""); joined != text {
 		t.Fatalf("content deltas reconstruct %q, want %q", joined, text)
+	}
+}
+
+func TestMistralToolLoopTruncatedBeforeStop(t *testing.T) {
+	lib, ctl := ds4api.NewMockLibraryWithControls()
+	ctl.SetMistral5("mistral-5-nano")
+	eng, err := lib.NewEngine(EngineOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	sess, err := eng.NewSession(256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	reg := NewToolRegistry()
+	executed := 0
+	if err := reg.RegisterFunc(ToolSchema{Name: "delete"}, func(context.Context, json.RawMessage) (string, error) { executed++; return "deleted", nil }); err != nil {
+		t.Fatal(err)
+	}
+	history := []ChatMessage{{Role: "user", Content: "go"}}
+	prompt, err := reg.BuildPrompt(eng, "", history, ThinkNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prompt.Free()
+	if err := sess.SyncTokens(prompt); err != nil {
+		t.Fatal(err)
+	}
+	first := sess.Argmax()
+	ctl.SetTokenText(first, `[TOOL_CALLS]delete[ARGS]{"path":"a"}`)
+	ctl.SetStopTokens(first + 1)
+	loop := ToolLoop{Engine: eng, Session: sess, Tools: reg}
+	var toolEvents int
+	opts := ToolLoopOptions{History: history, MaxRounds: 2, Generate: GenerateOptions{StopOnEOS: true, MaxTokens: 1}, OnStreamEvent: func(e dsml.StreamEvent) {
+		if e.Type == dsml.EventToolCallEnd {
+			toolEvents++
+		}
+	}}
+	_, err = loop.Run(opts)
+	if !errors.Is(err, ErrTruncatedToolCall) || executed != 0 || toolEvents != 0 {
+		t.Fatalf("err=%v executed=%d streamed=%d", err, executed, toolEvents)
+	}
+	loop.CompleteFunc = func(_ *Tokens, _ GenerateOptions) (string, error) { return `[TOOL_CALLS]delete[ARGS]{"path":"a"}`, nil }
+	if _, err = loop.Run(opts); !errors.Is(err, ErrTruncatedToolCall) || executed != 0 {
+		t.Fatalf("custom completion: err=%v executed=%d", err, executed)
+	}
+	loop.CompleteFunc = nil
+	opts.Generate.MaxTokens = 2
+	if _, err = loop.Run(opts); err != nil || executed != 1 || toolEvents != 1 {
+		t.Fatalf("err=%v executed=%d streamed=%d", err, executed, toolEvents)
 	}
 }

@@ -113,11 +113,17 @@ func LoadPromptPrefix(path string) ([]PromptPrefixTurn, error) {
 }
 
 // AppendPromptPrefix renders turns into tokens the way upstream's inline
-// ds4_prompt_prefix_append does: each turn through ChatAppendMessage, and a
-// DeepSeek assistant turn closed with EOS (GLM, Qwen and Mistral close their own).
+// ds4_prompt_prefix_append does. Treat Mistral assistant examples as plain text.
 func AppendPromptPrefix(engine *Engine, tokens *Tokens, turns []PromptPrefixTurn) error {
-	appendEOS := !engine.IsGLMDSA() && !engine.IsQwen4() && !engine.IsMistral5()
+	mistral := engine.IsMistral5()
+	appendEOS := !engine.IsGLMDSA() && !engine.IsQwen4()
 	for _, turn := range turns {
+		if mistral && turn.Role == "assistant" {
+			if err := appendMistralAssistant(engine, tokens, "", turn.Content, nil); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := engine.ChatAppendMessage(tokens, turn.Role, turn.Content); err != nil {
 			return err
 		}

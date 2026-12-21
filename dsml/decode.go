@@ -101,11 +101,11 @@ func ParseCompletion(text string, thinking bool) (ParsedMessage, error) {
 }
 
 // ParseCompletionSyntax is [ParseCompletion] for an explicit tool-call markup
-// syntax. GLM DSA models emit a different grammar from DeepSeek's DSML; see
-// [Syntax].
+// syntax. Input is assumed complete. For Mistral generation that can hit a
+// token limit, use [StreamDecoder.CloseWithStop] to validate the turn boundary.
 func ParseCompletionSyntax(syntax Syntax, text string, thinking bool) (ParsedMessage, error) {
 	if syntax == SyntaxMistral5 {
-		return parseMistral(text, thinking), nil
+		return parseMistral(text, thinking, true), nil
 	}
 	if syntax == SyntaxGLM {
 		return parseGLMCompletion(text, thinking)
