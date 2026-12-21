@@ -164,13 +164,17 @@ seconds-based fields.
 after another, checking the combined size against free space before the
 first byte moves.
 
-Mistral 5 Nano (95B, 7B active) and Flash (422B, 24B active) require a
-Mistral-capable libds4. Each GGUF includes vision and MTP. On a 64 GB Mac,
+Mistral 5 Nano (95B, 7B active) and Flash (422B, 24B active) require
+libds4 v0.12 or later. Each GGUF includes vision and MTP. On a 64 GB Mac,
 start with `ds4go model download mistral5-nano-balanced`. For Flash on a
 128 GB machine, use `mistral5-flash-balanced` with `--ssd-streaming` and
 an 8192-token context. The server advertises `mistral-5-nano` or
 `mistral-5-flash` with `-chat` and `-reasoner` aliases. Tool calls use
 `dsml.SyntaxMistral5`. See [all seven downloads](MODELS.md).
+
+libds4 v0.12 defaults to `min-p` 0.05 on Nano
+and Flash to reduce unexpected language switches. For the earlier behavior,
+pass `--min-p 0.005` or set `"min_p": 0.005` in a server request.
 
 DeepSeek V4.1 Flash (`v41-q2-0912`, `v41-q2-1017`, `v41-q2-1214`, `v41-q4`, `v41-mxfp4-1017`, `v41-mxfp4-1214`) is a separate
 model family: Metal upstream, with text inference on CUDA and ROCm; its own

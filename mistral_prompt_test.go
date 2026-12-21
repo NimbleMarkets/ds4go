@@ -30,3 +30,40 @@ func TestMistralPrompt(t *testing.T) {
 		t.Fatalf("got %v want %v", prompt.Slice(), want)
 	}
 }
+
+func TestMistralSamplingDefaults(t *testing.T) {
+	lib, ctl := ds4api.NewMockLibraryWithControls()
+	eng, err := lib.NewEngine(EngineOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	for _, tc := range []struct {
+		id   string
+		minP float32
+	}{
+		{"mistral-5-nano", 0.05},
+		{"mistral-5-flash", 0.05},
+		{"mistral-5-mini", 0.005},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			ctl.SetMistral5(tc.id)
+			for _, override := range []struct {
+				set         bool
+				value, want float32
+			}{
+				{false, 0.2, tc.minP},
+				{true, 0, 0},
+				{true, 0.005, 0.005},
+				{true, 0.1, 0.1},
+			} {
+				sampling := ds4api.SamplingOptions{Temperature: 1, TopP: 1, MinP: override.value, MinPSet: override.set}
+				opts := GenerateOptions{ThinkMode: ThinkHigh, ModelSampling: &sampling}
+				got := opts.ResolveSampling(eng)
+				if got.MinP != override.want || got.Temperature != 1 || got.TopP != 1 {
+					t.Errorf("min-p %g (set=%t): got %+v, want min-p %g", override.value, override.set, got, override.want)
+				}
+			}
+		})
+	}
+}

@@ -2,19 +2,25 @@
 
 NOTE: This currently needs a patched `ds4` to make a shared library and route logging and aborts; we also embed the `.metal` files.   See https://github.com/NimbleMarkets/ds4/tree/nm-shared
 
-## Unreleased
+## v0.14.0 (2026-12-20)
 
-* Add `v41-q2-1214` and `v41-mxfp4-1214` for the December 14 DeepSeek V4.1
-  Flash calibrated Q2 and nine-shard MXFP4 checkpoints (upstream's current
-  `ds41f-q2` and `ds41f-mxfp4`). Keep the `1017` and `0912` entries so
-  existing installs and retained shards remain recognized.
-* Pair V4.1 Flash Q2 and MXFP4 with `v41-vision-1214` or `v41-vision-1017`
-  by checkpoint. Keep `v41-vision` for 0912 Q2 and Q4. Upstream now rejects
-  mismatched vision encoders.
+Compatible with libds4 **v0.12.20261220** (nm-shared `4c49390`, upstream
+`dd23541`). The five new functions are optional. Older libraries still load
+with unchanged struct layouts.
+
 * Add four Mistral 5 Nano and three Flash checkpoints with embedded vision
-  and MTP. Support native chat, reasoning and tool calls.
-* Synced with nm-shared `230ab82` (upstream `3ac9b79`). The five new
-  functions are optional. Struct layouts are unchanged.
+  and MTP. Support native chat, reasoning, tool calls, and server aliases.
+  Mistral 5 requires libds4 v0.12.
+* Match the Mistral 5 sampling defaults in the mock. libds4 v0.12 uses
+  min-p 0.05 for Nano and Flash and keeps 0.005 for Mini. It also rejects
+  non-finite vision embeddings and stops generation if no logits are finite.
+* Add `v41-q2-1214` and `v41-mxfp4-1214` for the December 14 DeepSeek V4.1
+  Flash calibrated Q2 and nine-shard MXFP4 checkpoints. Existing 1017 and
+  0912 installs and retained shards remain recognized.
+* Pair V4.1 Flash Q2 and MXFP4 with `v41-vision-1214` or `v41-vision-1017`
+  by checkpoint. Keep `v41-vision` for 0912 Q2 and Q4. libds4 v0.12 rejects
+  mismatched encoders. For an existing 1214 install, run
+  `ds4go model download v41-vision-1214` to enable vision.
 
 ## v0.13.0 (2026-12-13)
 

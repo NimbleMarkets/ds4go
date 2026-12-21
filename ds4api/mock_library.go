@@ -817,6 +817,15 @@ func NewMockLibraryWithControls() (*Library, *MockControls) {
 		ctl.outputTokens = append(ctl.outputTokens, int(token))
 	}
 	r.ds4ApplyQwen4SamplingDefaults = func(_ uintptr, mode ThinkMode, s *SamplingOptions) {
+		if id := ctl.mistralID(); id != "" {
+			if !s.MinPSet {
+				s.MinP = DefaultMinP
+				if id == "mistral-5-mini" {
+					s.MinP = 0.005
+				}
+			}
+			return
+		}
 		if !ctl.isQwen435B() {
 			return
 		}

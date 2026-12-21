@@ -65,7 +65,8 @@ advertised only when a vision encoder is actually loaded.
 Qwen4-35B uses temperature 1 and top-p 0.95 when thinking. With thinking
 disabled it uses temperature 0.7, top-p 0.8 and presence penalty 1.5. Both
 modes use top-k 20 and min-p 0. Other models default to temperature 1,
-top-k 0, top-p 1 and min-p 0.05. With libds4 v0.11, `presence_penalty`
+top-k 0, top-p 1 and min-p 0.05, except Mistral 5 Mini, which uses min-p
+0.005. With libds4 v0.11 or later, `presence_penalty`
 accepts values from -2 to 2 and applies only to tokens emitted in the current reply.
 Temperature and top-k must be nonnegative; top-p and min-p must be in [0,1].
 Explicit zero values are preserved. An omitted seed is randomized; `seed: 0`
@@ -76,7 +77,7 @@ Chat accepts `max_tokens` or `max_completion_tokens`; Responses uses
 `stop` accepts a nonempty string or an array of nonempty strings. Messages uses
 `stop_sequences`. Stop strings are withheld even across token boundaries.
 
-Qwen and GLM `-chat`, `-no-think`, and `-nothink` aliases disable thinking.
+Qwen, GLM and Mistral 5 `-chat`, `-no-think`, and `-nothink` aliases disable thinking.
 `chat_template_kwargs.enable_thinking` overrides the alias; reasoning effort
 `none` disables thinking. Responses accepts `reasoning.effort`. Messages maps
 `thinking.type` enabled/adaptive to high effort and disabled to none.

@@ -859,8 +859,9 @@ func (e *Engine) SupportsPresencePenalty() bool {
 	return e != nil && e.lib != nil && e.lib.raw.ds4SessionBeginSampling != nil && e.lib.raw.ds4SessionNoteOutput != nil
 }
 
-// ApplyQwen4SamplingDefaults returns the model defaults for unset sampling
-// options. Libraries without this helper preserve the caller's options.
+// ApplyQwen4SamplingDefaults fills unset sampling options via libds4.
+// The native helper also selects min-p for Mistral 5. Libraries without
+// this helper preserve the caller's options.
 func (e *Engine) ApplyQwen4SamplingDefaults(mode ThinkMode, opts SamplingOptions) SamplingOptions {
 	libCallMu.Lock()
 	defer libCallMu.Unlock()
